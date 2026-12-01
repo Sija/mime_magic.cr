@@ -93,6 +93,8 @@ module MimeMagic
     # Before the text formats, being led by ASCII characters
     ->orc_type(Bytes),
     ->lzma_type(Bytes),
+    # After the structured formats, being told by 2 bytes only
+    ->binary_cpio_type(Bytes),
     ->markup_type(Bytes),
     ->utf16_markup_type(Bytes),
     ->shebang_type(Bytes),

@@ -178,28 +178,32 @@ module MimeMagic
   private def iso_bmff_type(data : Bytes) : (String | UntoldType)?
     return unless data[0]? == 0 && data[4, 4]?.in?(FTYP_BOX_TYPES)
 
-    return UntoldType.new unless brand = data[8, 4]?
+    # Of the size 1, its (64-bit) size follows, the brand following it
+    header_size = uint32_be(data, 0) == 1 ? 16 : 8
+    return UntoldType.new unless brand = data[header_size, 4]?
 
     major_type = FTYP_BRANDS[brand]?
     if major_type.nil? || brand.in?(HEIF_GENERIC_BRANDS)
-      if type = compatible_brand_type(data, &.in?(HEIF_SPECIFIC_TYPES))
+      if type = compatible_brand_type(data, header_size, &.in?(HEIF_SPECIFIC_TYPES))
         return type
       end
     end
 
     major_type ||
-      compatible_brand_type(data) { true } ||
+      compatible_brand_type(data, header_size) { true } ||
       UntoldType.new
   end
 
   # Returns the mime type of the first of the (known) compatible brands of
-  # the leading `ftyp` box (following its major brand and minor version)
-  # accepted by the given block, if any.
-  private def compatible_brand_type(data : Bytes, & : String -> Bool) : String?
-    return unless box_size = uint32_be(data, 0)
+  # the leading `ftyp` box (following its header of the given size, the
+  # major brand and the minor version) accepted by the given block, if any.
+  private def compatible_brand_type(data : Bytes, header_size : Int32, & : String -> Bool) : String?
+    return unless box_size = uint32_be(data, header_size == 16 ? 12 : 0)
+    # The high half of the 64-bit size being set, the box lies past the *data*
+    box_size = UInt32::MAX if header_size == 16 && uint32_be(data, 8) != 0
     limit = box_size < data.size ? box_size.to_i : data.size
 
-    16.step(to: limit - 4, by: 4) do |offset|
+    (header_size + 8).step(to: limit - 4, by: 4) do |offset|
       if (type = FTYP_BRANDS[data[offset, 4]]?) && yield type
         return type
       end

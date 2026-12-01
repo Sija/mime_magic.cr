@@ -84,7 +84,10 @@ module MimeMagic
   # with the long form of the length (or the indefinite one), or `nil` if
   # it's not one.
   private def der_sequence_content(data : Bytes, offset : Int32) : Int32?
-    return unless data[offset]? == 0x30 && (length = data[offset + 1]?) && length.in?(0x80..0x84)
+    return unless data[offset]? == 0x30 && (length = data[offset + 1]?)
+    # Of the short form (below 128 bytes)
+    return offset + 2 if length < 0x80
+    return unless length <= 0x84
 
     offset + 2 + (length & 0x7F)
   end
@@ -236,8 +239,12 @@ module MimeMagic
   # and the header itself, being a JSON object (i.e. `{"__metadata__":...`).
   private def safetensors_type(data : Bytes) : String?
     return unless (size = uint32_le(data, 0)) && size.in?(2..MAX_SAFETENSORS_HEADER_SIZE)
-    return unless uint32_le(data, 4) == 0
+    return unless uint32_le(data, 4) == 0 && data[8]? == '{'.ord
+    # Followed by the leading key (or the end of the empty object), past the
+    # whitespace (if any), within the header
+    header = data[9, Math.min(size.to_i - 1, data.size - 9)]
+    return unless byte = header.find { |byte| !byte.unsafe_chr.ascii_whitespace? }
 
-    "application/x-safetensors" if match?(data, "{\"".to_slice, 8)
+    "application/x-safetensors" if byte.in?('"'.ord, '}'.ord)
   end
 end

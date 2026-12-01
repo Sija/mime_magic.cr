@@ -291,11 +291,6 @@ module MimeMagic
     {"STARTFONT ".to_slice, "application/x-font-bdf"},
     {"\x01fcp".to_slice, "application/x-font-pcf"},
 
-    # -- Short enough to match the data of other formats now and then,
-    # hence checked after the longer ones
-    # cpio, in the (old) binary format, in either byte order
-    {Bytes[0xC7, 0x71], "application/x-cpio"},
-    {Bytes[0x71, 0xC7], "application/x-cpio"},
   ]
 
   # `MAGIC_NUMBERS` grouped by their first byte (keeping their order), so

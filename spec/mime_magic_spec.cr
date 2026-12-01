@@ -760,10 +760,12 @@ describe MimeMagic do
         "From the desk of Alice\nHello, Bob!\n"   => nil,
         "#define DEBUG 1\n"                       => nil,
         Bytes[0x01, 0xDA, 0x02, 0x01, 0x00, 0x03] => nil,
-        # Of another file type, a zero-sized image, or zero-sized bounds
+        # Of another file type, a zero-sized image, or the far bounds preceding
+        # the near ones (unlike the zero ones, of a 1x1 image)
         Bytes[0x60, 0xEA, 0x28, 0x00, 0x1E, 0x07, 0x01, 0x00, 0x00, 0x00, 0x03] => nil,
         Bytes[0x01, 0xDA, 0x00, 0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00]       => nil,
-        Bytes[0x0A, 0x05, 0x01, 0x08, 0, 0, 0, 0, 0, 0, 0, 0]                   => nil,
+        Bytes[0x0A, 0x05, 0x01, 0x08, 5, 0, 0, 0, 1, 0, 0, 0]                   => nil,
+        Bytes[0x0A, 0x05, 0x01, 0x08, 0, 0, 0, 0, 0, 0, 0, 0]                   => "image/vnd.zbrush.pcx",
         Bytes[0x60, 0xEA, 0x28, 0x00, 0x05, 0x07]                               => nil,
         "\x1A\0-lh5_\x10"                                                       => nil,
         %(<playlist name="Favourites">)                                         => nil,
@@ -1025,6 +1027,38 @@ describe MimeMagic do
         # reserved bits cleared
         Bytes[0xFF, 0xF1, 0x50, 0x41, 0xFF, 0xFF, 0xFC]       => nil,
         Bytes[0x1F, 0x07, 0x00, 0xF1, 0x00, 0x87, 0x9F, 0x9A] => nil,
+      })
+    end
+
+    it "tells the formats by the less common forms of their headers" do
+      # The SPIFF header (an `APP8` segment, 32 bytes long) preceding the start
+      # of frame of JPEG-LS (SOF55)
+      spiff = Bytes[0xFF, 0xD8, 0xFF, 0xE8, 0x00, 0x20] + "SPIFF\0".to_slice + Bytes.new(24) + Bytes[0xFF, 0xF7, 0x00, 0x0B]
+      # The PE header following a long DOS stub (past `MAX_PE_HEADER_OFFSET`),
+      # found within the data, or not
+      mz = Bytes.new(0x10010).tap do |data|
+        "MZ".to_slice.copy_to(data)
+        data[0x18] = 0x40
+        IO::ByteFormat::LittleEndian.encode(0x10008_u32, data + 0x3C)
+        "PE\0\0".to_slice.copy_to(data + 0x10008)
+      end
+      # The timestamp of the leading M2TS packet matching the binary cpio magic
+      m2ts = Samples.ts_packets(192, 3).tap { |data| Bytes[0x71, 0xC7].copy_to(data) }
+      it_tells({
+        spiff         => "image/jls",
+        mz            => "application/vnd.microsoft.portable-executable",
+        mz[0, 0x1000] => nil,
+        m2ts          => "video/mp2t",
+        # The `ftyp` box of the 64-bit size (`largesize`), the brand following it
+        "\0\0\0\x01ftyp\0\0\0\0\0\0\0\x20avif\0\0\0\0mif1avif" => "image/avif",
+        # PKCS #12 of the short-form lengths (of an empty AuthenticatedSafe)
+        Bytes[0x30, 0x16, 0x02, 0x01, 0x03, 0x30, 0x11, 0x06, 0x09, 0x2A, 0x86, 0x48,
+          0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01, 0xA0, 0x04, 0x04, 0x02, 0x30, 0x00] => "application/pkcs12",
+        # The safetensors header of the whitespace following its opening brace,
+        # and the empty one
+        "\x0C\0\0\0\0\0\0\0{\n  \"a\": 1}" => "application/x-safetensors",
+        "\x02\0\0\0\0\0\0\0{}"             => "application/x-safetensors",
+        "\x02\0\0\0\0\0\0\0{x"             => nil,
       })
     end
 

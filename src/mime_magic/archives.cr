@@ -374,4 +374,16 @@ module MimeMagic
 
     "application/x-compress" if flags & 0x60 == 0 && (flags & 0x1F).in?(9..16)
   end
+
+  # Leading bytes of the cpio archives of the (old) binary format, in either
+  # byte order.
+  private BINARY_CPIO_MAGIC_NUMBERS = {"\xC7\x71".to_slice, "\x71\xC7".to_slice}
+
+  # Returns the mime type of the cpio archives of the (old) binary format,
+  # told by their magic number, being short enough to match the data of
+  # other formats now and then (i.e. the timestamps of M2TS), hence checked
+  # after them.
+  private def binary_cpio_type(data : Bytes) : String?
+    "application/x-cpio" if data[0, 2]?.in?(BINARY_CPIO_MAGIC_NUMBERS)
+  end
 end

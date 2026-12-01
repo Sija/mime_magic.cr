@@ -26,14 +26,14 @@ module MimeMagic
 
   # Returns the mime type of the PCX images, told by their magic number
   # (`0x0A`), version, encoding (0 for none, 1 for RLE), the bits per pixel
-  # (1, 2, 4 or 8), the bounds of the image (the far ones not being both 0),
-  # and the color planes (1 to 4) and the bytes per line (even, and not 0),
-  # if found within the *data*, rather than the reserved byte, not zeroed by
-  # all of the writers.
+  # (1, 2, 4 or 8), the bounds of the image (inclusive, the far ones not
+  # preceding the near ones), and the color planes (1 to 4) and the bytes
+  # per line (even, and not 0), if found within the *data*, rather than the
+  # reserved byte, not zeroed by all of the writers.
   private def pcx_type(data : Bytes) : String?
     return unless (header = data[0, 12]?) && header[0] == 0x0A
     return unless header[1].in?(PCX_VERSIONS) && header[2].in?(0, 1) && header[3].in?(1, 2, 4, 8)
-    return unless uint32_be(header, 8) != 0
+    return unless pcx_bounds?(header)
     return if data[65]?.try { |planes| !planes.in?(1..4) }
     return if uint16_le(data, 66).try { |bytes| bytes.zero? || bytes.odd? }
 
@@ -50,15 +50,37 @@ module MimeMagic
     "image/x-gimp-pat" if version == 1 && match?(data, "GPAT".to_slice, 20)
   end
 
-  # Returns the mime type of JPEG, and JPEG-LS, by its start of frame marker
-  # (SOF55), told by the start of image marker followed by another marker
-  # (`0xC0` to `0xFF`, the latter being of the fill bytes preceding one).
+  # The number of the leading segments `jpeg_type` walks through, at most.
+  private MAX_JPEG_LEADING_SEGMENTS = 16
+
+  # Returns the mime type of JPEG, and JPEG-LS, told by the start of image
+  # marker followed by another marker (`0xC0` to `0xFF`, the latter being of
+  # the fill bytes preceding one): the start of frame one of JPEG-LS (SOF55),
+  # following the application (i.e. SPIFF) and comment segments, if any,
+  # found within the *data*.
   private def jpeg_type(data : Bytes) : String?
     return unless match?(data, "\xFF\xD8\xFF".to_slice)
+    return "image/jpeg" unless marker = data[3]?
+    return unless marker >= 0xC0
 
-    case data[3]?
-    when 0xF7            then "image/jls"
-    when nil, 0xC0..0xFF then "image/jpeg"
+    offset = 2
+    MAX_JPEG_LEADING_SEGMENTS.times do
+      return "image/jls" if marker == 0xF7
+      break unless marker.in?(0xE0..0xEF) || marker == 0xFE
+      break unless length = uint16_be(data, offset + 2)
+
+      offset += 2 + length
+      break unless data[offset]? == 0xFF && (marker = data[offset + 1]?)
     end
+    "image/jpeg"
+  end
+
+  # Whether the bounds of the PCX image (inclusive, little-endian) are valid,
+  # the far ones (`Xmax` and `Ymax`) not preceding the near ones.
+  private def pcx_bounds?(header : Bytes) : Bool
+    return false unless (x_min = uint16_le(header, 4)) && (y_min = uint16_le(header, 6))
+    return false unless (x_max = uint16_le(header, 8)) && (y_max = uint16_le(header, 10))
+
+    x_max >= x_min && y_max >= y_min
   end
 end
