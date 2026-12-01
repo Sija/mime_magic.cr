@@ -16,15 +16,21 @@ module MimeMagic
     Bytes[0xCE, 0xFA, 0xED, 0xFE], Bytes[0xCF, 0xFA, 0xED, 0xFE],
   }
 
+  # The offset of the PE header (`e_lfanew`) at most, following the DOS stub
+  # (being far shorter, but for the rare dual-mode executables).
+  private MAX_PE_HEADER_OFFSET = 0x10000
+
   # Returns the mime type of the Windows (PE) and DOS executables (`MZ`),
   # told apart by the offset of the relocation table (`e_lfarlc`), being
   # below 0x40 for the DOS ones, lacking the new header (and its offset,
-  # `e_lfanew`), and by the `PE\0\0` signature at that offset otherwise.
-  # Best guessed as PE, when it lies past the *data*.
+  # `e_lfanew`), and by the `PE\0\0` signature at that offset otherwise,
+  # following the DOS header (and stub) within `MAX_PE_HEADER_OFFSET`,
+  # unlike the text (i.e. `MZ is ...`, read as a far larger offset). Best
+  # guessed as PE, when it lies past the *data*.
   private def windows_executable_type(data : Bytes) : String?
     return unless match?(data, "MZ".to_slice) && (relocations = uint16_le(data, 0x18))
     return "application/x-dosexec" if relocations < 0x40
-    return unless offset = uint32_le(data, 0x3C)
+    return unless (offset = uint32_le(data, 0x3C)) && offset.in?(0x40..MAX_PE_HEADER_OFFSET)
 
     if (offset > data.size - 4) || match?(data, "PE\0\0".to_slice, offset.to_i)
       return "application/vnd.microsoft.portable-executable"
