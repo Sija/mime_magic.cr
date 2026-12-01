@@ -641,10 +641,17 @@ describe MimeMagic do
     end
 
     it "tells the mime type of the fonts" do
+      # The version (0x00020001) little-endian, as of the real files
       eot = Bytes.new(36).tap do |data|
-        Bytes[0x02, 0x00, 0x01].copy_to(data + 8)
+        Bytes[0x01, 0x00, 0x02, 0x00].copy_to(data + 8)
         "LP".to_slice.copy_to(data + 34)
       end
+      eot_v1 = eot.dup.tap { |data| Bytes[0x00, 0x00, 0x01, 0x00].copy_to(data + 8) }
+      eot_v22 = eot.dup.tap { |data| Bytes[0x02, 0x00, 0x02, 0x00].copy_to(data + 8) }
+      # ...and of the minor version off the spec, as written by some tools
+      eot_v2x = eot.dup.tap { |data| Bytes[0x00, 0x10, 0x02, 0x00].copy_to(data + 8) }
+      # ...unlike the big-endian ones
+      eot_be = eot.dup.tap { |data| Bytes[0x00, 0x02, 0x00, 0x01].copy_to(data + 8) }
       it_tells({
         "\0\x01\0\0\0\x10\x01\0\0\x04\0\x0CGDEF"             => "font/ttf",
         "true\0\x0F\0\x80\0\x03\0\x70cmap"                   => "font/ttf",
@@ -653,6 +660,10 @@ describe MimeMagic do
         "wOF2\0\x01\0\0"                                     => "font/woff2",
         "ttcf\0\x01\0\0\0\0\0\x02"                           => "font/collection",
         eot                                                  => "application/vnd.ms-fontobject",
+        eot_v1                                               => "application/vnd.ms-fontobject",
+        eot_v22                                              => "application/vnd.ms-fontobject",
+        eot_v2x                                              => "application/vnd.ms-fontobject",
+        eot_be                                               => nil,
         "\0\x01\0\0\0\x10\x01\0\0\x04\0\x0C\x01\x02\x03\x04" => nil,
       })
     end
@@ -766,7 +777,7 @@ describe MimeMagic do
         Bytes[0x00, 0x01, 0x00, 0x00].copy_to(data)
         # Followed by the size of the font data
         Bytes[0xC8, 0x00, 0x00, 0x00].copy_to(data + 4)
-        Bytes[0x02, 0x00, 0x01].copy_to(data + 8)
+        Bytes[0x01, 0x00, 0x02, 0x00].copy_to(data + 8)
         "LP".to_slice.copy_to(data + 34)
       end
       MimeMagic.from_data?(eot).should eq "application/vnd.ms-fontobject"

@@ -3,8 +3,10 @@ module MimeMagic
   # (`true`) ones.
   private TRUETYPE_MAGIC_NUMBERS = {Bytes[0x00, 0x01, 0x00, 0x00], "true".to_slice}
 
-  # Versions of the Embedded OpenType fonts, at the offset 8.
-  private EOT_VERSIONS = {Bytes[0x01, 0x00, 0x00], Bytes[0x02, 0x00, 0x01], Bytes[0x02, 0x00, 0x02]}
+  # Major versions of the Embedded OpenType fonts (1 and 2), at the offset 10,
+  # little-endian (as all of their header), following the minor one (0, 1 or
+  # 2 per the spec, but not always so in the wild).
+  private EOT_MAJOR_VERSIONS = {Bytes[0x01, 0x00], Bytes[0x02, 0x00]}
 
   # Versions of the AutoCAD drawings (DWG), following the leading `AC`.
   private DWG_VERSIONS = {
@@ -29,7 +31,7 @@ module MimeMagic
   # the Embedded OpenType ones, told by their version and the `LP` magic.
   private def font_type(data : Bytes) : String?
     return "font/ttf" if truetype?(data)
-    return unless match?(data, "LP".to_slice, 34) && data[8, 3]?.in?(EOT_VERSIONS)
+    return unless match?(data, "LP".to_slice, 34) && data[10, 2]?.in?(EOT_MAJOR_VERSIONS)
 
     "application/vnd.ms-fontobject"
   end
