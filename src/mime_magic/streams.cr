@@ -17,6 +17,10 @@ module MimeMagic
     end
   end
 
+  # Profiles of H.264 (`profile_idc`), from Baseline (66) to the Multiview
+  # and the scalable ones.
+  private H264_PROFILES = Bytes[66, 77, 88, 100, 110, 122, 244, 44, 83, 86, 118, 128, 134, 135, 138, 139, 144]
+
   # Returns the mime type of the H.264 and H.265 (HEVC) elementary streams
   # in the Annex B byte stream format (i.e. of the dashcams and drones),
   # told by the leading NAL unit following the start code, being either
@@ -38,7 +42,15 @@ module MimeMagic
     if data[offset + 1]? == 0x01 && ((header >> 1) & 0x3F).in?(32, 35)
       return "video/h265"
     end
-    "video/h264" if (header & 0x1F).in?(7, 9)
+    case header & 0x1F
+    when 7
+      # The sequence parameter set, followed by its profile
+      "video/h264" if data[offset + 1]?.try(&.in?(H264_PROFILES)) != false
+    when 9
+      # The access unit delimiter, followed by the picture type (3 bits) and
+      # the stop bit
+      "video/h264" if data[offset + 1]?.try { |byte| byte & 0x1F == 0x10 } != false
+    end
   end
 
   # Returns the mime type of the MPEG transport streams (i.e. of the AVCHD
@@ -78,5 +90,30 @@ module MimeMagic
     return "audio/aac" if data[offset]? == 0xFF && data[offset + 1]?.try(&.in?(0xF0, 0xF1, 0xF8, 0xF9))
 
     "audio/mpeg"
+  end
+
+  # Second bytes of the MPEG audio frame headers, following the sync (`0xFF`):
+  # MPEG-1/2 Layer III (MP3) and Layer II (MP2), and MPEG-2.5 Layer III, with
+  # and without the CRC.
+  private MPEG_AUDIO_FRAME_HEADERS = Bytes[0xFB, 0xFA, 0xF3, 0xF2, 0xFD, 0xFC, 0xF5, 0xF4, 0xE3, 0xE2]
+
+  # Second bytes of the ADTS frame headers of AAC, following the sync (`0xFF`):
+  # MPEG-4 and MPEG-2 alike, with and without the CRC.
+  private ADTS_FRAME_HEADERS = Bytes[0xF1, 0xF0, 0xF9, 0xF8]
+
+  # Returns the mime type of MP3 (and MP2), and AAC (in the ADTS stream), told
+  # by the frame sync, and their frame header: the bitrate (not the invalid
+  # one, `0xF`) and the sampling rate (not the reserved one) of MP3, and the
+  # sampling rate (up to 7350 Hz, `0xC`) of AAC (the ID3v2 tagged ones being
+  # told by `id3_type`).
+  private def mpeg_audio_type(data : Bytes) : String?
+    return unless data[0]? == 0xFF && (header = data[1]?)
+
+    byte = data[2]?
+    if header.in?(MPEG_AUDIO_FRAME_HEADERS)
+      "audio/mpeg" if byte.nil? || (byte >> 4 != 0xF && (byte >> 2) & 0x03 != 0x03)
+    elsif header.in?(ADTS_FRAME_HEADERS)
+      "audio/aac" if byte.nil? || (byte >> 2) & 0x0F <= 0x0C
+    end
   end
 end

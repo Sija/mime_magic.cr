@@ -364,4 +364,14 @@ module MimeMagic
   private def stuffit_type(data : Bytes) : String?
     "application/x-stuffit" if match?(data, "rLau".to_slice, 10) && data[0, 4]?.in?(STUFFIT_SIGNATURES)
   end
+
+  # Returns the mime type of the Unix `compress` (LZW) data, told by its magic
+  # number followed by the flags: the maximum code size (9 to 16 bits) and
+  # the reserved bits (being 0).
+  private def compress_type(data : Bytes) : String?
+    return unless match?(data, "\x1F\x9D".to_slice)
+    return "application/x-compress" unless flags = data[2]?
+
+    "application/x-compress" if flags & 0x60 == 0 && (flags & 0x1F).in?(9..16)
+  end
 end

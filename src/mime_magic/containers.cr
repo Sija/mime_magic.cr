@@ -123,17 +123,37 @@ module MimeMagic
     "image/bmp" if size.in?(BMP_INFO_HEADER_SIZES)
   end
 
+  # The number of the images of the icons (and cursors) at most.
+  private MAX_ICON_IMAGES = 256
+
+  # Bits per pixel of the icon images (0 being unspecified).
+  private ICON_BIT_DEPTHS = {0_u16, 1_u16, 2_u16, 4_u16, 8_u16, 16_u16, 24_u16, 32_u16}
+
   # Returns the mime type of ICO and CUR, told by their type (1 and 2), the
-  # number of the images (at least 1), and their leading directory entry,
-  # if found within the *data*: its reserved byte (0), and the offset of
-  # the image data (past the directory).
+  # number of the images (1 to `MAX_ICON_IMAGES`), and their leading
+  # directory entry, see `icon_entry?`.
   private def icon_type(data : Bytes) : String?
     return unless match?(data, "\0\0".to_slice) && (type = uint16_le(data, 2)) && type.in?(1, 2)
-    return unless (count = uint16_le(data, 4)) && count > 0
-    return if data[9]?.try(&.!= 0)
-    return if (offset = uint32_le(data, 18)) && offset < 6 + 16 * count.to_u32
+    return unless (count = uint16_le(data, 4)) && count.in?(1..MAX_ICON_IMAGES)
+    return unless icon_entry?(data + 6, count, cursor: type == 2)
 
     type == 1 ? "image/vnd.microsoft.icon" : "image/x-win-bitmap"
+  end
+
+  # Whether the leading *entry* of the icon (or cursor) directory of *count*
+  # images is valid, as far as it's found: its reserved byte (0), the color
+  # planes (0 or 1) and the bits per pixel of the icons (these being the
+  # hotspot of the cursors), and the size and offset of the image (past the
+  # directory).
+  private def icon_entry?(entry : Bytes, count : UInt16, *, cursor : Bool) : Bool
+    return false if entry[3]?.try(&.!= 0)
+    unless cursor
+      return false if uint16_le(entry, 4).try(&.> 1)
+      return false if uint16_le(entry, 6).try { |depth| !depth.in?(ICON_BIT_DEPTHS) }
+    end
+    return false if uint32_le(entry, 8).try(&.zero?)
+
+    !uint32_le(entry, 12).try(&.< 6 + 16 * count.to_u32)
   end
 
   # Returns the mime type of the Matroska formats (i.e. WebM), told by the

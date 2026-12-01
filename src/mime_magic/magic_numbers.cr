@@ -8,9 +8,6 @@ module MimeMagic
   # object files too large to link on Windows.
   private MAGIC_NUMBERS = [
     # -- Images
-    # JPEG-LS, by its start of frame (SOF55) marker, checked before JPEG
-    {"\xFF\xD8\xFF\xF7".to_slice, "image/jls"},
-    {Bytes[0xFF, 0xD8, 0xFF], "image/jpeg"},
     {"GIF87a".to_slice, "image/gif"},
     {"GIF89a".to_slice, "image/gif"},
     # Camera raw formats, the TIFF-based ones (i.e. CR2) checked before
@@ -98,17 +95,6 @@ module MimeMagic
     {"ZWS".to_slice, "application/vnd.adobe.flash.movie"},
 
     # -- Audio
-    # MP3 (and MP2), by the MPEG-1/2 Layer III (and Layer II) frame sync,
-    # with and without the CRC (the ID3v2 tagged ones being told by
-    # `id3_type`)
-    {Bytes[0xFF, 0xFB], "audio/mpeg"},
-    {Bytes[0xFF, 0xFA], "audio/mpeg"},
-    {Bytes[0xFF, 0xF3], "audio/mpeg"},
-    {Bytes[0xFF, 0xF2], "audio/mpeg"},
-    {Bytes[0xFF, 0xFD], "audio/mpeg"},
-    {Bytes[0xFF, 0xFC], "audio/mpeg"},
-    {Bytes[0xFF, 0xF5], "audio/mpeg"},
-    {Bytes[0xFF, 0xF4], "audio/mpeg"},
     {"fLaC".to_slice, "audio/flac"},
     # AMR, the wideband variant checked first, sharing the prefix
     {"#!AMR-WB\n".to_slice, "audio/amr-wb"},
@@ -124,13 +110,9 @@ module MimeMagic
     {Bytes[0x1F, 0xFF, 0xE8, 0x00], "audio/vnd.dts"},
     {Bytes[0xFF, 0x1F, 0x00, 0xE8], "audio/vnd.dts"},
     {Bytes[0x64, 0x58, 0x20, 0x25], "audio/vnd.dts.hd"},
-    # AAC with the ADIF header, or in the ADTS stream (MPEG-4 and MPEG-2
-    # alike, with and without the CRC)
+    # AAC with the ADIF header (the ADTS streams, and MP3, being told by
+    # `mpeg_audio_type`)
     {"ADIF".to_slice, "audio/aac"},
-    {Bytes[0xFF, 0xF1], "audio/aac"},
-    {Bytes[0xFF, 0xF0], "audio/aac"},
-    {Bytes[0xFF, 0xF9], "audio/aac"},
-    {Bytes[0xFF, 0xF8], "audio/aac"},
     # DSD audio, as DSF and DSDIFF
     {"DSD ".to_slice, "audio/x-dsf"},
     {"FRM8".to_slice, "audio/x-dff"},
@@ -158,8 +140,6 @@ module MimeMagic
     # lrzip, of the major version 0 (the raw LZMA ones being told by
     # `lzma_type`)
     {"LRZI\0".to_slice, "application/x-lrzip"},
-    # Unix `compress` (LZW)
-    {Bytes[0x1F, 0x9D], "application/x-compress"},
     # RAR 1.5 to 4.x, and 5.0
     {"Rar!\x1A\x07\0".to_slice, "application/vnd.rar"},
     {"Rar!\x1A\x07\x01\0".to_slice, "application/vnd.rar"},
@@ -313,9 +293,6 @@ module MimeMagic
     # cpio, in the (old) binary format, in either byte order
     {Bytes[0xC7, 0x71], "application/x-cpio"},
     {Bytes[0x71, 0xC7], "application/x-cpio"},
-    # MPEG-2.5 Layer III frame sync
-    {Bytes[0xFF, 0xE3], "audio/mpeg"},
-    {Bytes[0xFF, 0xE2], "audio/mpeg"},
   ]
 
   # `MAGIC_NUMBERS` grouped by their first byte (keeping their order), so

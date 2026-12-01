@@ -44,4 +44,16 @@ module MimeMagic
 
     "image/x-gimp-pat" if version == 1 && match?(data, "GPAT".to_slice, 20)
   end
+
+  # Returns the mime type of JPEG, and JPEG-LS, by its start of frame marker
+  # (SOF55), told by the start of image marker followed by another marker
+  # (`0xC0` to `0xFF`, the latter being of the fill bytes preceding one).
+  private def jpeg_type(data : Bytes) : String?
+    return unless match?(data, "\xFF\xD8\xFF".to_slice)
+
+    case data[3]?
+    when 0xF7            then "image/jls"
+    when nil, 0xC0..0xFF then "image/jpeg"
+    end
+  end
 end

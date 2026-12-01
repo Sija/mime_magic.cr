@@ -517,13 +517,15 @@ describe MimeMagic do
 
     it "tells the mime type of the data, models and alike" do
       it_tells({
-        "SQLite format 3\0#{"\0" * 52}GPKG\0\0"                  => "application/geopackage+sqlite3",
-        "SQLite format 3\0#{"\0" * 52}GP10\0\0"                  => "application/geopackage+sqlite3",
-        "-----BEGIN CERTIFICATE REQUEST-----\n"                  => "application/x-pem-file",
-        "SQLite format 3\0\x10\0"                                => "application/vnd.sqlite3",
-        "\0\x01\0\0Standard Jet DB\0"                            => "application/vnd.ms-access",
-        "\0\x01\0\0Standard ACE DB\0"                            => "application/vnd.ms-access",
-        "\x03\x7C\x0C\x19#{"\0" * 64}"                           => "application/vnd.dbf",
+        "SQLite format 3\0#{"\0" * 52}GPKG\0\0" => "application/geopackage+sqlite3",
+        "SQLite format 3\0#{"\0" * 52}GP10\0\0" => "application/geopackage+sqlite3",
+        "-----BEGIN CERTIFICATE REQUEST-----\n" => "application/x-pem-file",
+        "SQLite format 3\0\x10\0"               => "application/vnd.sqlite3",
+        "\0\x01\0\0Standard Jet DB\0"           => "application/vnd.ms-access",
+        "\0\x01\0\0Standard ACE DB\0"           => "application/vnd.ms-access",
+        # The header (65 bytes long, of 1 field) and the records (10 bytes long)
+        "\x03\x7C\x0C\x19\0\0\0\0\x41\0\x0A\0#{"\0" * 56}"       => "application/vnd.dbf",
+        "\x03\x7C\x0C\x19#{"\0" * 64}"                           => nil,
         "00714cam a2200205 a 4500\x1E"                           => "application/marc",
         "PAR1\x15\x04"                                           => "application/vnd.apache.parquet",
         "ARROW1\0\0\xFF\xFF"                                     => "application/vnd.apache.arrow.file",
@@ -975,6 +977,32 @@ describe MimeMagic do
       ].each do |text|
         MimeMagic.from_data?(text.to_slice).should be_nil
       end
+    end
+
+    it "doesn't mistake the binary data for the formats of the magic numbers within it" do
+      # Found at the random offsets of the real files (i.e. of the audio
+      # samples of AIFF, or the image data of TIFF), unlike the valid headers
+      it_tells({
+        Bytes[0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00] => nil,
+        Bytes[0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x10, 0x10, 0x00, 0x00, 0x07, 0x00, 0x20, 0x00, 0x00, 0x00] => nil,
+        Bytes[0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x10, 0x10, 0x00, 0x00, 0x01, 0x00, 0x20, 0x00, 0x68, 0x04] => "image/vnd.microsoft.icon",
+        Bytes[0x00, 0x01, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x32, 0x30, 0x32, 0x30, 0x3A, 0x30] => nil,
+        Bytes[0x00, 0x01, 0x00, 0x00, 0x00, 0x15, 0x01, 0x00, 0x00, 0x04, 0x01, 0x40, 0x4F, 0x53, 0x2F, 0x32] => "font/ttf",
+        Bytes[0x00, 0x00, 0x1A, 0x00, 0x00, 0x08, 0x00, 0x00, 0x14, 0x00, 0x00, 0x11] + Bytes.new(12, 1)      => nil,
+        Bytes[0x00, 0x00, 0x1A, 0x00, 0x02, 0x10, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00] + Bytes.new(12, 1)      => "application/vnd.lotus-1-2-3",
+        Bytes[0xFF, 0xD8, 0xFF, 0x3E, 0xFF, 0x3E, 0xFF, 0x01]                                                 => nil,
+        Bytes[0x1F, 0x9D, 0x60, 0x2D, 0x25, 0xCD]                                                             => nil,
+        Bytes[0x1F, 0x9D, 0x90, 0x2D, 0x25, 0xCD]                                                             => "application/x-compress",
+        Bytes[0x00, 0x00, 0x01, 0x47, 0xFF, 0xFE, 0x18, 0x00]                                                 => nil,
+        Bytes[0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x1F]                                                 => "video/h264",
+        Bytes[0x00, 0x00, 0x00, 0x01, 0x09, 0x10]                                                             => "video/h264",
+        Bytes[0x00, 0x00, 0x00, 0x01, 0x09, 0x15]                                                             => nil,
+        Bytes[0xFF, 0xFB, 0xF0, 0x00]                                                                         => nil,
+        Bytes[0xFF, 0xFB, 0x4C, 0x00]                                                                         => nil,
+        Bytes[0xFF, 0xFB, 0x90, 0x64]                                                                         => "audio/mpeg",
+        Bytes[0xFF, 0xF1, 0x7C, 0x40]                                                                         => nil,
+        Bytes[0xFF, 0xF1, 0x50, 0x80]                                                                         => "audio/aac",
+      })
     end
 
     it "tells the mime type of the data read from an IO" do

@@ -43,7 +43,11 @@ module MimeMagic
     ->png_type(Bytes),
     # Before the magic numbers, sharing its leading bytes with CUR
     ->lotus123_type(Bytes),
+    ->jpeg_type(Bytes),
     ->magic_number_type(Bytes),
+    # After the magic numbers, being told by 2 bytes (and the following ones)
+    ->mpeg_audio_type(Bytes),
+    ->compress_type(Bytes),
     ->sqlite_type(Bytes),
     ->offset_magic_number_type(Bytes),
     ->gimp_type(Bytes),

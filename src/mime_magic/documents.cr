@@ -39,6 +39,10 @@ module MimeMagic
   # Whether the *data* is of the TrueType fonts, see `font_type`.
   private def truetype?(data : Bytes) : Bool
     return false unless data[0, 4]?.in?(TRUETYPE_MAGIC_NUMBERS) && data[4]? == 0
+    # The search range following the number of the tables being 16 times the
+    # power of 2 told by the entry selector (as in the real fonts, even when
+    # off the number of the tables)
+    return false unless (selector = uint16_be(data, 8)) && selector < 16 && uint16_be(data, 6) == 16 << selector
 
     !!data[12, 4]?.try(&.all?(&.in?(0x20..0x7E)))
   end
@@ -110,17 +114,29 @@ module MimeMagic
     "application/tzif"
   end
 
+  # Whether the reserved bytes of the dBase table *header* are 0, and the size
+  # of the header (its fields included, and the terminator) and of the
+  # records are plausible.
+  private def dbf_header_layout?(header : Bytes) : Bool
+    return false unless header[12] == 0 && header[13] == 0 && header[30] == 0 && header[31] == 0
+
+    (uint16_le(header, 8) || 0) >= 33 && (uint16_le(header, 10) || 0) > 0
+  end
+
   # Returns the mime type of the dBase tables, told by their type, the date
-  # of the last update (its month and day), the reserved bytes (being 0),
-  # and the flags (production MDX, or the Visual FoxPro ones).
+  # of the last update (its month and day), the layout of their header (see
+  # `dbf_header_layout?`), and the flags (production MDX, or the Visual
+  # FoxPro ones).
   private def dbf_type(data : Bytes) : String?
     return unless (header = data[0, 68]?) && header[0].in?(DBF_TYPES)
-    return unless header[2].in?(1..12) && header[3].in?(1..31)
-    return unless header[12] == 0 && header[13] == 0 && header[30] == 0 && header[31] == 0
+    return unless header[2].in?(1..12) && header[3].in?(1..31) && dbf_header_layout?(header)
 
     max_flags = header[0].in?(0x30..0x32) ? 0x07 : 0x01
     "application/vnd.dbf" if header[28] <= max_flags
   end
+
+  # Versions of the Lotus 1-2-3 files of the longer BOF record.
+  private LOTUS_VERSIONS = {0x1000_u16, 0x1002_u16, 0x1003_u16, 0x1005_u16, 0x8001_u16, 0x8007_u16}
 
   # Returns the mime type of the Lotus 1-2-3 spreadsheets, by their version
   # (and the following fields).
@@ -129,9 +145,12 @@ module MimeMagic
 
     case version
     when 0x00000200
-      "application/vnd.lotus-1-2-3" if data[6] != 0 && data[7] == 0
+      # Of 1-2-3 1A, Symphony and 1-2-3 2.x (WK1)
+      "application/vnd.lotus-1-2-3" if uint16_le(data, 4).try(&.in?(0x0404..0x0406))
     when 0x00001A00
-      "application/vnd.lotus-1-2-3" if data[20].in?(1..31)
+      # Of WK3, WK4, 97 and Millennium, and the formatting data, followed
+      # by the character set (LMBCS)
+      "application/vnd.lotus-1-2-3" if uint16_le(data, 4).try(&.in?(LOTUS_VERSIONS)) && data[20].in?(1..31)
     end
   end
 
