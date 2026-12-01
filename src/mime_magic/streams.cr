@@ -101,19 +101,75 @@ module MimeMagic
   # MPEG-4 and MPEG-2 alike, with and without the CRC.
   private ADTS_FRAME_HEADERS = Bytes[0xF1, 0xF0, 0xF9, 0xF8]
 
+  # Bitrates (in kbps) of MPEG-1 Layer II and Layer III, and of MPEG-2 and
+  # MPEG-2.5 (both layers alike), by their index in the frame header.
+  private MPEG1_LAYER2_BITRATES = {0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384}
+  private MPEG1_LAYER3_BITRATES = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}
+  private MPEG2_BITRATES        = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160}
+
+  # Sampling rates (in Hz) of MPEG-1, MPEG-2 and MPEG-2.5, by their index in
+  # the frame header.
+  private MPEG1_SAMPLING_RATES  = {44100, 48000, 32000}
+  private MPEG2_SAMPLING_RATES  = {22050, 24000, 16000}
+  private MPEG25_SAMPLING_RATES = {11025, 12000, 8000}
+
   # Returns the mime type of MP3 (and MP2), and AAC (in the ADTS stream), told
-  # by the frame sync, and their frame header: the bitrate (not the invalid
-  # one, `0xF`) and the sampling rate (not the reserved one) of MP3, and the
-  # sampling rate (up to 7350 Hz, `0xC`) of AAC (the ID3v2 tagged ones being
-  # told by `id3_type`).
+  # by the frame sync, and their frame header (see `mpeg_audio_frame?` and
+  # `adts_frame?`), the ID3v2 tagged ones being told by `id3_type`.
   private def mpeg_audio_type(data : Bytes) : String?
     return unless data[0]? == 0xFF && (header = data[1]?)
 
-    byte = data[2]?
     if header.in?(MPEG_AUDIO_FRAME_HEADERS)
-      "audio/mpeg" if byte.nil? || (byte >> 4 != 0xF && (byte >> 2) & 0x03 != 0x03)
+      "audio/mpeg" if mpeg_audio_frame?(data, header)
     elsif header.in?(ADTS_FRAME_HEADERS)
-      "audio/aac" if byte.nil? || (byte >> 2) & 0x0F <= 0x0C
+      "audio/aac" if adts_frame?(data)
     end
+  end
+
+  # Whether the MPEG audio frame leading the *data* (following the sync and
+  # the given *header* byte) is valid, as far as it's found: its bitrate (not
+  # the invalid one, `0xF`, nor the free format, `0`, being all but unused,
+  # the size of its frames not being told) and sampling rate (not the
+  # reserved one), and the frame following it (of the same version and
+  # layer), at the offset told by them.
+  private def mpeg_audio_frame?(data : Bytes, header : UInt8) : Bool
+    return true unless byte = data[2]?
+    return false if (byte >> 4).in?(0x0, 0xF) || (byte >> 2) & 0x03 == 0x03
+    return true unless following = data[mpeg_audio_frame_size(header, byte), 2]?
+
+    following[0] == 0xFF && following[1] | 0x01 == header | 0x01
+  end
+
+  # Returns the size of the MPEG audio frame of the given *header* bytes (the
+  # one following the sync, and the one following it), of a known bitrate.
+  private def mpeg_audio_frame_size(header : UInt8, byte : UInt8) : Int32
+    version = (header >> 3) & 0x03
+    layer3 = (header >> 1) & 0x03 == 0x01
+    bitrates, rates =
+      case version
+      when 0x03 then {layer3 ? MPEG1_LAYER3_BITRATES : MPEG1_LAYER2_BITRATES, MPEG1_SAMPLING_RATES}
+      when 0x02 then {MPEG2_BITRATES, MPEG2_SAMPLING_RATES}
+      else           {MPEG2_BITRATES, MPEG25_SAMPLING_RATES}
+      end
+    bitrate = bitrates[byte >> 4]
+    # Of 1152 samples, but for the MPEG-2 (and 2.5) Layer III ones, of 576
+    factor = version != 0x03 && layer3 ? 72_000 : 144_000
+    factor * bitrate // rates[(byte >> 2) & 0x03] + ((byte >> 1) & 0x01)
+  end
+
+  # Whether the ADTS frame leading the *data* is valid, as far as it's found:
+  # its sampling rate (up to 7350 Hz, `0xC`), its size (including the header,
+  # 7 bytes long at least), and the frame following it, at the offset told
+  # by its size.
+  private def adts_frame?(data : Bytes) : Bool
+    return true unless byte = data[2]?
+    return false if (byte >> 2) & 0x0F > 0x0C
+    return true unless size_bytes = data[3, 3]?
+
+    size = ((size_bytes[0] & 0x03).to_i << 11) | (size_bytes[1].to_i << 3) | (size_bytes[2] >> 5)
+    return false if size < 7
+    return true unless following = data[size, 2]?
+
+    following[0] == 0xFF && following[1] & 0xF6 == 0xF0
   end
 end

@@ -980,6 +980,8 @@ describe MimeMagic do
     end
 
     it "doesn't mistake the binary data for the formats of the magic numbers within it" do
+      mp3_frame = Bytes[0xFF, 0xFB, 0x90, 0x64] + Bytes.new(413)
+      adts_frame = Bytes[0xFF, 0xF1, 0x50, 0x80, 0x04, 0x1F, 0xFC] + Bytes.new(25)
       # Found at the random offsets of the real files (i.e. of the audio
       # samples of AIFF, or the image data of TIFF), unlike the valid headers
       it_tells({
@@ -1002,6 +1004,14 @@ describe MimeMagic do
         Bytes[0xFF, 0xFB, 0x90, 0x64]                                                                         => "audio/mpeg",
         Bytes[0xFF, 0xF1, 0x7C, 0x40]                                                                         => nil,
         Bytes[0xFF, 0xF1, 0x50, 0x80]                                                                         => "audio/aac",
+        # Followed by the next frame (of MPEG-1 Layer III, 128 kbps and 44.1 kHz
+        # being 417 bytes long, and of ADTS, 32 bytes long, as told), unlike
+        # the data matching the leading frame header only
+        mp3_frame + mp3_frame                 => "audio/mpeg",
+        mp3_frame + Bytes[0x00] + mp3_frame   => nil,
+        Bytes[0xFF, 0xFB, 0x00, 0x64]         => nil,
+        adts_frame + adts_frame               => "audio/aac",
+        adts_frame + Bytes[0x00] + adts_frame => nil,
       })
     end
 
