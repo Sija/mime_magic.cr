@@ -2,7 +2,11 @@ module MimeMagic
   # Leading bytes (aka magic numbers) of the formats told by them alone, along
   # with their mime types, checked in order (the first match wins), hence the
   # longer (and so the more specific) ones first.
-  private MAGIC_NUMBERS = {
+  #
+  # NOTE: An `Array` (as is `OFFSET_MAGIC_NUMBERS`), rather than a `Tuple`,
+  # the methods of which are expanded for each of its elements, making their
+  # object files too large to link on Windows.
+  private MAGIC_NUMBERS = [
     # -- Images
     # JPEG-LS, by its start of frame (SOF55) marker, checked before JPEG
     {"\xFF\xD8\xFF\xF7".to_slice, "image/jls"},
@@ -311,15 +315,15 @@ module MimeMagic
     # MPEG-2.5 Layer III frame sync
     {Bytes[0xFF, 0xE3], "audio/mpeg"},
     {Bytes[0xFF, 0xE2], "audio/mpeg"},
-  }
+  ]
 
   # `MAGIC_NUMBERS` grouped by their first byte (keeping their order), so
   # only the ones sharing it with the data are checked.
-  private MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS.to_a.group_by { |(magic, _)| magic[0] }
+  private MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS.group_by { |(magic, _)| magic[0] }
 
   # Magic numbers found at a fixed offset (past some other data), along with
   # their mime types.
-  private OFFSET_MAGIC_NUMBERS = {
+  private OFFSET_MAGIC_NUMBERS = [
     # Following the 128 bytes long preamble
     {128, "DICM".to_slice, "application/dicom"},
     {60, "BOOKMOBI".to_slice, "application/x-mobipocket-ebook"},
@@ -358,7 +362,7 @@ module MimeMagic
     # the version 1) of the primary volume descriptor, following the system
     # area (32 KiB long)
     {32769, "CD001\x01".to_slice, "application/vnd.efi.iso"},
-  }
+  ]
 
   # Returns the mime type of the formats told by their (fixed) magic
   # numbers, see `MAGIC_NUMBERS`.
