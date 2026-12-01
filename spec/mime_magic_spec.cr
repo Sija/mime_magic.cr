@@ -518,13 +518,18 @@ describe MimeMagic do
     end
 
     it "tells the mime type of the executables and bytecode" do
-      pe = "MZ#{"\0" * 58}\x80\0\0\0#{"\0" * 64}PE\0\0\x4C\x01"
-      dos = "MZ#{"\0" * 58}\x40\0\0\0\x0E\x1F\xBA\x0E#{"\0" * 4}"
+      # The relocation table (`e_lfarlc`) at 0x40, following the new header's
+      # offset (`e_lfanew`), unlike the DOS-only ones, having it at 0x1C
+      mz = "MZ#{"\0" * 22}\x40\0#{"\0" * 34}"
+      pe = "#{mz}\x80\0\0\0#{"\0" * 64}PE\0\0\x4C\x01"
+      dos = "#{mz}\x40\0\0\0\x0E\x1F\xBA\x0E#{"\0" * 4}"
+      dos_only = "MZ\x90\0\x03\0\0\0\x04\0\0\0\xFF\xFF\0\0\xB8\0\0\0\0\0\0\0\x1C\0\0\0"
       elf = "\x7FELF\x02\x01\x01#{"\0" * 9}"
       it_tells({
         pe                                                                => "application/vnd.microsoft.portable-executable",
         dos                                                               => "application/x-dosexec",
-        "MZ#{"\0" * 58}\0\x10\0\0"                                        => "application/vnd.microsoft.portable-executable",
+        "#{mz}\0\x10\0\0"                                                 => "application/vnd.microsoft.portable-executable",
+        dos_only                                                          => "application/x-dosexec",
         "#{elf}\x02\0\x3E\0"                                              => "application/x-executable",
         "#{elf}\x03\0\x3E\0"                                              => "application/x-sharedlib",
         "#{elf}\x01\0\x3E\0"                                              => "application/x-object",
@@ -907,7 +912,7 @@ describe MimeMagic do
       # The tag (i.e. with the cover art) being 8192 bytes long
       id3 = "ID3\x04\0\0\0\0\x40\0#{"\0" * 8192}fLaC"
       # The DOS header pointing (`e_lfanew`) past the leading bytes
-      dos = "MZ#{"\0" * 58}\0\x20\0\0#{"\0" * 8128}NE\0\0"
+      dos = "MZ#{"\0" * 22}\x40\0#{"\0" * 34}\0\x20\0\0#{"\0" * 8128}NE\0\0"
       # The manifest following a longer entry
       apk = Samples.zip_entry("res/raw/data", padding) + Samples.zip_entry("AndroidManifest.xml")
       # The primary volume descriptor following the system area (32 KiB long)

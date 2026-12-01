@@ -17,10 +17,14 @@ module MimeMagic
   }
 
   # Returns the mime type of the Windows (PE) and DOS executables (`MZ`),
-  # told apart by the `PE\0\0` signature at the offset told by the DOS
-  # header (`e_lfanew`). Best guessed as PE, when it lies past the *data*.
+  # told apart by the offset of the relocation table (`e_lfarlc`), being
+  # below 0x40 for the DOS ones, lacking the new header (and its offset,
+  # `e_lfanew`), and by the `PE\0\0` signature at that offset otherwise.
+  # Best guessed as PE, when it lies past the *data*.
   private def windows_executable_type(data : Bytes) : String?
-    return unless match?(data, "MZ".to_slice) && (offset = uint32_le(data, 0x3C))
+    return unless match?(data, "MZ".to_slice) && (relocations = uint16_le(data, 0x18))
+    return "application/x-dosexec" if relocations < 0x40
+    return unless offset = uint32_le(data, 0x3C)
 
     if (offset > data.size - 4) || match?(data, "PE\0\0".to_slice, offset.to_i)
       return "application/vnd.microsoft.portable-executable"
