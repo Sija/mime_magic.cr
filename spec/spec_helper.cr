@@ -20,6 +20,19 @@ module Samples
     end
   end
 
+  # Returns the ZIP data descriptor of the streamed entry, the content of
+  # which is *size* bytes long, with or without the *signature*, and the
+  # sizes 8 bytes long, if *zip64*.
+  def zip_data_descriptor(size : Int32, *, signature : Bool = true, zip64 : Bool = false) : String
+    String.build do |io|
+      io << "PK\x07\x08" if signature
+      io << "\0\0\0\0"
+      2.times do
+        zip64 ? io.write_bytes(size.to_u64, IO::ByteFormat::LittleEndian) : io.write_bytes(size.to_u32, IO::ByteFormat::LittleEndian)
+      end
+    end
+  end
+
   # Returns the OLE compound file with the root storage of the given *clsid*,
   # and the *streams* of the given names, in its directory starting at the
   # given *sector*, or with the *first_sector* content (following the header).

@@ -422,6 +422,8 @@ describe MimeMagic do
     end
 
     it "tells the ZIP-based formats by their entries" do
+      # An APK stored (whole) in an entry of a plain archive
+      inner_apk = Samples.zip_entry("AndroidManifest.xml")
       it_tells({
         Samples.zip_entry("mimetype", "application/vnd.oasis.opendocument.text") + Samples.zip_entry("content.xml") => "application/vnd.oasis.opendocument.text",
         Samples.zip_entry("mimetype", "application/vnd.oasis.opendocument.spreadsheet")                             => "application/vnd.oasis.opendocument.spreadsheet",
@@ -437,11 +439,18 @@ describe MimeMagic do
         Samples.zip_entry("[Content_Types].xml") + Samples.zip_entry("visio/document.xml")                                               => "application/vnd.ms-visio.drawing.main+xml",
         Samples.zip_entry("word/document.xml")                                                                                           => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         # The entry size told by the data descriptor, following the content
-        Samples.zip_entry("[Content_Types].xml", "<Types/>", flags: 8, compressed_size: 0) + "PK\x07\x08\0\0\0\0" + Samples.zip_entry("word/document.xml") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        Samples.zip_entry("META-INF/MANIFEST.MF") + Samples.zip_entry("AndroidManifest.xml")                                                               => "application/vnd.android.package-archive",
-        Samples.zip_entry("META-INF/") + Samples.zip_entry("META-INF/MANIFEST.MF")                                                                         => "application/java-archive",
-        Samples.zip_entry("META-INF/", extra: "\xFE\xCA\0\0")                                                                                              => "application/java-archive",
-        Samples.zip_entry("doc.kml")                                                                                                                       => "application/vnd.google-earth.kmz",
+        Samples.zip_entry("[Content_Types].xml", "<Types/>", flags: 8, compressed_size: 0) + Samples.zip_data_descriptor(8) + Samples.zip_entry("word/document.xml")                   => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Samples.zip_entry("[Content_Types].xml", "<Types/>", flags: 8, compressed_size: 0) + Samples.zip_data_descriptor(8, signature: false) + Samples.zip_entry("word/document.xml") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Samples.zip_entry("[Content_Types].xml", "<Types/>", flags: 8, compressed_size: 0) + Samples.zip_data_descriptor(8, zip64: true) + Samples.zip_entry("word/document.xml")      => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        # ...unlike the local file headers within the content (i.e. of an
+        # archive stored in it), not preceded by the descriptor
+        Samples.zip_entry("notes.zip", inner_apk, flags: 8, compressed_size: 0) + Samples.zip_data_descriptor(inner_apk.bytesize) + Samples.zip_entry("notes.txt") => "application/zip",
+        Samples.zip_entry("META-INF/MANIFEST.MF") + Samples.zip_entry("AndroidManifest.xml")                                                                       => "application/vnd.android.package-archive",
+        Samples.zip_entry("META-INF/") + Samples.zip_entry("META-INF/MANIFEST.MF")                                                                                 => "application/java-archive",
+        Samples.zip_entry("META-INF/", extra: "\xFE\xCA\0\0")                                                                                                      => "application/java-archive",
+        # The executable JAR marker not telling apart the later APK entries
+        Samples.zip_entry("META-INF/", extra: "\xFE\xCA\0\0") + Samples.zip_entry("AndroidManifest.xml") => "application/vnd.android.package-archive",
+        Samples.zip_entry("doc.kml")                                                                     => "application/vnd.google-earth.kmz",
         # Not leading with the entries of the formats, or of other ones
         Samples.zip_entry("notes.txt") + Samples.zip_entry("word/document.xml") => "application/zip",
         Samples.zip_entry("a.txt", "Hello")                                     => "application/zip",

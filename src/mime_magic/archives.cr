@@ -59,11 +59,15 @@ module MimeMagic
   private def zip_contents_type(data : Bytes) : String?
     first_name = nil
     office_type = nil
+    # The executable JARs, by the `0xCAFE` extra field of their leading entry,
+    # told as such unless a later entry tells otherwise (i.e. of APK)
+    executable_jar = false
 
     each_zip_entry(data) do |name, content, extra|
       if first_name.nil?
         first_name = name
-        type = zip_leading_entry_type(name, content, extra)
+        executable_jar = uint16_le(extra, 0) == 0xCAFE
+        type = zip_leading_entry_type(name, content)
         return type if type
       end
       office_type ||= ooxml_type(name)
@@ -76,7 +80,7 @@ module MimeMagic
     if office_type && (ooxml_leading_entry?(first_name) || ooxml_type(first_name))
       return office_type
     end
-    "application/java-archive" if first_name.in?(JAR_LEADING_ENTRIES)
+    "application/java-archive" if executable_jar || first_name.in?(JAR_LEADING_ENTRIES)
   end
 
   # Returns the mime type of the Office Open XML documents, told by the
@@ -92,12 +96,9 @@ module MimeMagic
 
   # Returns the mime type told by the leading entry of the ZIP-based formats:
   # the (stored) `mimetype` one of OpenDocument, EPUB and alike, telling it
-  # (i.e. `application/vnd.oasis.opendocument.text`), the executable JAR
-  # one, with the `0xCAFE` extra field, or the USD layer of USDZ.
-  private def zip_leading_entry_type(name : Bytes, content : Bytes?, extra : Bytes) : String?
-    if uint16_le(extra, 0) == 0xCAFE
-      return "application/java-archive"
-    end
+  # (i.e. `application/vnd.oasis.opendocument.text`), or the USD layer of
+  # USDZ.
+  private def zip_leading_entry_type(name : Bytes, content : Bytes?) : String?
     if USD_EXTENSIONS.any? do |extension|
          name.size > extension.size && match?(name, extension, name.size - extension.size)
        end
@@ -154,12 +155,46 @@ module MimeMagic
   # size being told by the data descriptor (following it) instead, when
   # so flagged, it's searched for.
   private def next_zip_entry_offset(data : Bytes, offset : Int32, compressed_size : UInt32, flags : UInt16) : Int32?
-    if flags.bit(3) == 1 && compressed_size.zero?
-      return index_of(data, ZIP_LOCAL_FILE_HEADER, offset)
-    end
+    return streamed_zip_entry_end(data, offset) if flags.bit(3) == 1 && compressed_size.zero?
     return if compressed_size > data.size - offset
 
     offset + compressed_size.to_i
+  end
+
+  # Returns the offset of the local file header following the content of
+  # the streamed ZIP entry (starting at the *offset*), told by the data
+  # descriptor preceding it, its compressed size matching the content's,
+  # so the local file headers within the content (i.e. of an archive stored
+  # in it) are skipped, or `nil` if none is found within the *data*.
+  private def streamed_zip_entry_end(data : Bytes, offset : Int32) : Int32?
+    header = offset
+    while header = index_of(data, ZIP_LOCAL_FILE_HEADER, header)
+      return header if zip_data_descriptor?(data, offset, header)
+      header += 1
+    end
+  end
+
+  # Sizes of the ZIP data descriptors: the CRC-32 followed by the compressed
+  # and uncompressed sizes (4 or 8 bytes long each, the latter of ZIP64),
+  # with or without the leading signature.
+  private ZIP_DATA_DESCRIPTOR_SIZES = {12, 16, 20, 24}
+
+  # Whether the data descriptor of the streamed ZIP entry, the content of
+  # which starts at the *offset*, precedes the local file header at the
+  # *header* offset, its compressed size being the one of the content.
+  private def zip_data_descriptor?(data : Bytes, offset : Int32, header : Int32) : Bool
+    ZIP_DATA_DESCRIPTOR_SIZES.any? do |size|
+      next false unless (start = header - size) >= offset
+
+      signed = size.in?(16, 24)
+      next false if signed && !match?(data, "PK\x07\x08".to_slice, start)
+
+      # Following the signature (if any) and the CRC-32
+      size_offset = start + (signed ? 8 : 4)
+      next false unless uint32_le(data, size_offset) == start - offset
+      # ...the high half of the ZIP64 one being 0, as the content lies within the *data*
+      size < 20 || uint32_le(data, size_offset + 4) == 0
+    end
   end
 
   # Returns the mime type of the tar archives, told by the `ustar` magic
