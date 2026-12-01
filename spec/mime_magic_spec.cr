@@ -97,6 +97,10 @@ describe MimeMagic do
         "P1 plan\n"             => nil,
         "P6 is a part number\n" => nil,
         "P7\nwidth 2\n"         => nil,
+        "P7\nThis is text\n"    => nil,
+        "P7\nWIDTHS 2\n"        => nil,
+        "P7\nENDHDR\n"          => "image/x-portable-arbitrarymap",
+        "P7\n\nTUPLTYPE RGB\n"  => "image/x-portable-arbitrarymap",
         "P6\n"                  => nil,
       })
     end
