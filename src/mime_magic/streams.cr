@@ -63,8 +63,11 @@ module MimeMagic
       packets = (data.size - offset + packet_size - 1) // packet_size
       next if packets < 3
 
+      # Followed by the adaptation field control (of the 4th byte) not being
+      # the reserved one (`0b00`), if found
       synced = (0...Math.min(packets, 5)).all? do |index|
-        data[offset + index * packet_size] == 0x47
+        start = offset + index * packet_size
+        data[start] == 0x47 && data[start + 3]?.try(&.& 0x30) != 0
       end
       "video/mp2t" if synced
     end
@@ -159,17 +162,30 @@ module MimeMagic
 
   # Whether the ADTS frame leading the *data* is valid, as far as it's found:
   # its sampling rate (up to 7350 Hz, `0xC`), its size (including the header,
-  # 7 bytes long at least), and the frame following it, at the offset told
-  # by its size.
+  # 7 bytes long at least, and up to 768 bytes per channel and raw data block,
+  # see `max_adts_frame_size`), and the frame following it, at the offset
+  # told by its size.
   private def adts_frame?(data : Bytes) : Bool
     return true unless byte = data[2]?
     return false if (byte >> 2) & 0x0F > 0x0C
-    return true unless size_bytes = data[3, 3]?
+    return true unless size_bytes = data[3, 4]?
 
     size = ((size_bytes[0] & 0x03).to_i << 11) | (size_bytes[1].to_i << 3) | (size_bytes[2] >> 5)
-    return false if size < 7
+    return false unless size.in?(7..max_adts_frame_size(byte, size_bytes[0], size_bytes[3]))
     return true unless following = data[size, 2]?
 
     following[0] == 0xFF && following[1] & 0xF6 == 0xF0
+  end
+
+  # Returns the size of the ADTS frame at most, told by its channel
+  # configuration (the 3 bits spanning the given 3rd and 4th bytes of its
+  # header, 0 being told in the stream, hence taken as 8 channels, as of
+  # the 7th one) and the number of the raw data blocks (the 7th byte): up to
+  # 768 bytes (6144 bits) per channel and block, along with the header (and
+  # its CRC).
+  private def max_adts_frame_size(third : UInt8, fourth : UInt8, seventh : UInt8) : Int32
+    channels = ((third & 0x01).to_i << 2) | (fourth >> 6)
+    channels = 8 if channels.in?(0, 7)
+    9 + 768 * channels * ((seventh & 0x03) + 1)
   end
 end

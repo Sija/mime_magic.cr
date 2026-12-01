@@ -271,10 +271,12 @@ describe MimeMagic do
 
     it "tells the MPEG transport streams by the sync bytes of the packets" do
       it_tells({
-        Samples.with_bytes_at(188 * 3, 0x47, {0, 188, 376})           => "video/mp2t",
-        Samples.with_bytes_at(192 * 5, 0x47, {4, 196, 388, 580, 772}) => "video/mp2t",
-        Samples.with_bytes_at(188 * 3, 0x47, {0, 188, 377})           => nil,
-        Samples.with_bytes_at(188 * 2, 0x47, {0, 188})                => nil,
+        Samples.ts_packets(188, 3)                       => "video/mp2t",
+        Samples.ts_packets(192, 5)                       => "video/mp2t",
+        Samples.ts_packets(188, 3).tap(&.swap(376, 377)) => nil,
+        Samples.ts_packets(188, 2)                       => nil,
+        # The adaptation field control being the reserved one (`0b00`)
+        Samples.with_bytes_at(188 * 3, 0x47, {0, 188, 376}) => nil,
       })
     end
 
@@ -707,12 +709,19 @@ describe MimeMagic do
         # The far bounds of the image (63, 63), its reserved byte left non-zero
         Bytes[0x3F, 0x00, 0x3F, 0x00].copy_to(data + 8)
         data[64] = 0xFF
+        # Of 3 color planes, 64 bytes per line
+        Bytes[0x03, 0x40, 0x00].copy_to(data + 65)
       end
+      # ...unlike the ones of no color planes, or of the odd bytes per line
+      pcx_planeless = pcx.dup.tap { |data| data[65] = 0 }
+      pcx_odd = pcx.dup.tap { |data| data[66] = 0x41 }
       mod = "Song#{"\0" * 1076}M.K."
       it_tells({
         sgi                                                                                          => "image/x-sgi",
         xwd                                                                                          => "image/x-xwindowdump",
         pcx                                                                                          => "image/vnd.zbrush.pcx",
+        pcx_planeless                                                                                => nil,
+        pcx_odd                                                                                      => nil,
         "#define image_width 16\n#define image_height 16\n"                                          => "image/x-bitmap",
         mod                                                                                          => "audio/x-mod",
         "Extended Module: Song"                                                                      => "audio/x-xm",
@@ -1012,6 +1021,10 @@ describe MimeMagic do
         Bytes[0xFF, 0xFB, 0x00, 0x64]         => nil,
         adts_frame + adts_frame               => "audio/aac",
         adts_frame + Bytes[0x00] + adts_frame => nil,
+        # The ADTS frame longer than its (mono) channel allows, and DV of the
+        # reserved bits cleared
+        Bytes[0xFF, 0xF1, 0x50, 0x41, 0xFF, 0xFF, 0xFC]       => nil,
+        Bytes[0x1F, 0x07, 0x00, 0xF1, 0x00, 0x87, 0x9F, 0x9A] => nil,
       })
     end
 

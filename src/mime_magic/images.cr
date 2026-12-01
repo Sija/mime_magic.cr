@@ -26,13 +26,18 @@ module MimeMagic
 
   # Returns the mime type of the PCX images, told by their magic number
   # (`0x0A`), version, encoding (0 for none, 1 for RLE), the bits per pixel
-  # (1, 2, 4 or 8), and the bounds of the image (the far ones not being
-  # both 0), rather than the reserved byte, not zeroed by all of the writers.
+  # (1, 2, 4 or 8), the bounds of the image (the far ones not being both 0),
+  # and the color planes (1 to 4) and the bytes per line (even, and not 0),
+  # if found within the *data*, rather than the reserved byte, not zeroed by
+  # all of the writers.
   private def pcx_type(data : Bytes) : String?
     return unless (header = data[0, 12]?) && header[0] == 0x0A
     return unless header[1].in?(PCX_VERSIONS) && header[2].in?(0, 1) && header[3].in?(1, 2, 4, 8)
+    return unless uint32_be(header, 8) != 0
+    return if data[65]?.try { |planes| !planes.in?(1..4) }
+    return if uint16_le(data, 66).try { |bytes| bytes.zero? || bytes.odd? }
 
-    "image/vnd.zbrush.pcx" if uint32_be(header, 8) != 0
+    "image/vnd.zbrush.pcx"
   end
 
   # Returns the mime type of the GIMP brushes (of the versions 2 and 3) and

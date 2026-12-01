@@ -82,8 +82,11 @@ module MimeMagic
     # ...or the video object and video object layer ones, the former being
     # otherwise mistaken for ICO
     {Bytes[0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x20], "video/mp4v-es"},
-    # DV (i.e. of the MiniDV camcorders), by its leading DIF header block
-    {Bytes[0x1F, 0x07, 0x00], "video/dv"},
+    # DV (i.e. of the MiniDV camcorders), by its leading DIF header block,
+    # followed by the DSF bit (of 525/60 or 625/50), a zero bit, and the
+    # reserved ones (being set)
+    {Bytes[0x1F, 0x07, 0x00, 0x3F], "video/dv"},
+    {Bytes[0x1F, 0x07, 0x00, 0xBF], "video/dv"},
     {"FLV\x01".to_slice, "video/x-flv"},
     # ASF (i.e. WMV and WMA), by the GUID of its header object
     {Bytes[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C], "application/vnd.ms-asf"},

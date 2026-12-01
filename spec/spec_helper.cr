@@ -76,4 +76,17 @@ module Samples
       offsets.each { |offset| data[offset] = byte }
     end
   end
+
+  # Returns the *count* MPEG transport stream packets of the given size (188,
+  # or 192 with the leading timestamp), led by the sync byte (`0x47`), and
+  # carrying the payload only (the adaptation field control being `0b01`).
+  def ts_packets(packet_size : Int32, count : Int32) : Bytes
+    Bytes.new(packet_size * count).tap do |data|
+      count.times do |index|
+        start = packet_size - 188 + index * packet_size
+        data[start] = 0x47
+        data[start + 3] = 0x10
+      end
+    end
+  end
 end
