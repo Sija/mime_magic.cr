@@ -1,6 +1,6 @@
 # mime_magic
 
-Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and alike. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
+Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~300 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
 
 ## Installation
 
@@ -28,7 +28,8 @@ File.open("IMG_0001.CR2") do |file|
   MimeMagic.from_data?(file) # => "image/x-canon-cr2"
 end
 
-# ...reading up to the given limit (at least `MimeMagic::MIN_HEADER_BYTESIZE`)
+# ...reading up to the given limit (at least `MimeMagic::MIN_HEADER_BYTESIZE`,
+# raising `ArgumentError` otherwise)
 File.open("song.flac") do |file|
   MimeMagic.from_data?(file, limit: 64 * 1024) # => "audio/flac", past its ID3 tag
 end
@@ -53,6 +54,14 @@ How much of the files were told as with all of their data, by the number of thei
 |         256 |         99.4% |               0.5% |   0.1% |
 |        1024 |         99.8% |               0.2% |      – |
 |        4096 |         99.9% |               0.1% |      – |
+
+The more generic ones include the 5 FLAC files led by an ID3 tag longer than the bytes given, best guessed as MP3.
+
+## Reliability
+
+- **No false detections on text:** starting at each of ~2 million lines of real text files (word lists, man pages, source code and docs), none is told as a binary format, the magic numbers found within the text (i.e. `MZ` of `MZ is ...`, or `ustar` of `mustard`) being checked along with the rest of the header.
+- **Never raises:** whatever the data, `.from_data?` returns a mime type or `nil` (fuzzed with ~2 million truncated and mutated headers of real files).
+- **Checked on real files:** besides the specs (exercising each of the signatures), on ~8,100 files of the system, documents and media, the test files of libmagic, and the ones written by the tools of the formats (i.e. `xz`, `msgfmt`, `luac`, `erlc`, `tshark` or Python's `zipfile`).
 
 ## Comparison with libmagic
 
@@ -106,6 +115,12 @@ Run specs with:
 
 ```console
 crystal spec
+```
+
+And lint the code with (once installed by `shards install`):
+
+```console
+bin/ameba
 ```
 
 ## Contributing
