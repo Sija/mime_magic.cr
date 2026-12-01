@@ -52,8 +52,8 @@ describe MimeMagic do
         "/* XPM */\nstatic char"                                          => "image/x-xpixmap",
         "  0\nSECTION\n  2\nHEADER"                                       => "image/vnd.dxf",
         "AC1032\0\0\0\0"                                                  => "image/vnd.dwg",
-        "#{"\0" * 20}GPAT"                                                => "image/x-gimp-pat",
-        "#{"\0" * 20}GIMP"                                                => "image/x-gimp-gbr",
+        "\0\0\0\x1C\0\0\0\x01#{"\0" * 12}GPAT"                            => "image/x-gimp-pat",
+        "\0\0\0\x1C\0\0\0\x02#{"\0" * 12}GIMP"                            => "image/x-gimp-gbr",
       })
     end
 
@@ -958,6 +958,22 @@ describe MimeMagic do
         MimeMagic.from_data?(data.to_slice[0, Math.min(data.bytesize, MimeMagic::HEADER_BYTESIZE)]).should eq header_type
         MimeMagic.from_data?(IO::Memory.new(data)).should eq header_type
         MimeMagic.from_data?(IO::Memory.new(data), limit: data.bytesize).should eq type
+      end
+    end
+
+    it "doesn't mistake the text for the formats of the magic numbers within it" do
+      # Found at the start of the lines of the real text files
+      # (`ustar` of `mustard` at the offset 257, within the 512 bytes long header)
+      words = "mist-clad\nmist-covered\n".ljust(255, 'x') + "\nmustard\n" + "mist-enshrouded\n" * 20
+      [
+        "caffoy paper\nCaffre cat\ncage antenna\n",
+        words,
+        "\t}\n\tfree_data(data);\n\t/* *INDENT-EQLS* */\n",
+        "\n#ifndef _WX_WXSTRINGIMPL_H__\n#define _WX_WXSTRINGIMPL_H__\n",
+        %(    {"%!PS-AdobeFont-1".to_slice, "application/x-font-type1"},\n),
+        %(    {10, "rLau".to_slice, "application/x-stuffit"},\n),
+      ].each do |text|
+        MimeMagic.from_data?(text.to_slice).should be_nil
       end
     end
 

@@ -113,7 +113,8 @@ module MimeMagic
     # AMR, the wideband variant checked first, sharing the prefix
     {"#!AMR-WB\n".to_slice, "audio/amr-wb"},
     {"#!AMR\n".to_slice, "audio/amr"},
-    {"caff".to_slice, "audio/x-caf"},
+    # CAF, of the version 1
+    {"caff\0\x01".to_slice, "audio/x-caf"},
     {".snd".to_slice, "audio/basic"},
     {"MThd".to_slice, "audio/midi"},
     # DTS, by the sync word of its core, in either byte order, and packed
@@ -332,22 +333,12 @@ module MimeMagic
     {4, "Standard ACE DB".to_slice, "application/vnd.ms-access"},
     # ICC color profiles, by the profile file signature
     {36, "acsp".to_slice, "application/vnd.iccprofile"},
-    # GIMP patterns and brushes
-    {20, "GPAT".to_slice, "image/x-gimp-pat"},
-    {20, "GIMP".to_slice, "image/x-gimp-gbr"},
-    # PostScript Type 1 fonts (the binary ones, PFB), following the header of
-    # their leading segment
-    {6, "%!PS-AdobeFont".to_slice, "font/x-postscript-pfb"},
-    {6, "%PS-AdobeFont-1.".to_slice, "font/x-postscript-pfb"},
-    {6, "%!FontType1".to_slice, "font/x-postscript-pfb"},
     {7, "**ACE**".to_slice, "application/x-ace-compressed"},
     # ESE databases (i.e. of Windows Search or Exchange), by their signature
     # (`0x89ABCDEF`) and the format version (`0x620`), following the checksum
     {4, "\xEF\xCD\xAB\x89\x20\x06\0\0".to_slice, "application/x-ms-ese"},
     # TFLite models, by the file identifier of their FlatBuffer
     {4, "TFL3".to_slice, "application/x-tflite"},
-    # StuffIt (the older ones, led by `SIT!`)
-    {10, "rLau".to_slice, "application/x-stuffit"},
     # Scream Tracker 3 modules, and Protracker (and alike) ones, by their
     # 4 and 6 to 8 channels markers, following the 31 samples and the order
     {44, "SCRM".to_slice, "audio/x-s3m"},

@@ -34,4 +34,14 @@ module MimeMagic
 
     "image/vnd.zbrush.pcx" if uint32_be(header, 8) != 0
   end
+
+  # Returns the mime type of the GIMP brushes (of the versions 2 and 3) and
+  # patterns (of the version 1), told by their magic number at the offset 20,
+  # following the size of the header and the version (both big-endian).
+  private def gimp_type(data : Bytes) : String?
+    return unless version = uint32_be(data, 4)
+    return "image/x-gimp-gbr" if version.in?(2, 3) && match?(data, "GIMP".to_slice, 20)
+
+    "image/x-gimp-pat" if version == 1 && match?(data, "GPAT".to_slice, 20)
+  end
 end

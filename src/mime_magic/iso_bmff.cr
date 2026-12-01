@@ -238,9 +238,9 @@ module MimeMagic
 
   # Returns the mime type of the legacy QuickTime videos, starting with one
   # of the `QUICKTIME_ATOMS`, rather than with the `ftyp` box. The size of
-  # the atom coming first, its first byte isn't a printable character, as
-  # of the text (i.e. the names of the tar archive members), and the `wide`
-  # atom is 8 bytes long.
+  # the atom coming first, its bytes aren't all characters of the text (i.e.
+  # the names of the tar archive members, or the C code calling `free`), and
+  # the `wide` atom is 8 bytes long.
   private def quicktime_type(data : Bytes) : String?
     "video/quicktime" if quicktime?(data)
   end
@@ -250,7 +250,9 @@ module MimeMagic
     return false unless (atom = data[4, 4]?) && atom.in?(QUICKTIME_ATOMS)
     return uint32_be(data, 0) == 8 if atom == "wide".to_slice
 
-    !data[0].in?(0x20..0x7E)
+    # Its size not being 4 characters of the text (i.e. `\t}\n\t`, of the
+    # C code calling `free`)
+    !data[0, 4].all? { |byte| byte.in?(0x20..0x7E) || byte.unsafe_chr.ascii_whitespace? }
   end
 
   # Returns the mime type of the JPEG 2000 family formats (i.e. JPX or

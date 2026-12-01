@@ -197,13 +197,21 @@ module MimeMagic
     end
   end
 
+  # Magics of the tar archives (at the offset 257): POSIX (`ustar`, followed
+  # by NUL and the version, `00`), unlike the words containing it (i.e.
+  # `mustard`)...
+  private TAR_MAGICS = {"ustar\0".to_slice}
+
+  # ...and GNU, followed by 2 spaces and NUL instead.
+  private GNU_TAR_MAGIC = "ustar  \0".to_slice
+
   # Returns the mime type of the tar archives, told by the `ustar` magic
   # (of the POSIX and GNU ones), or by the checksum of the leading header
   # (of the older ones), being either the unsigned or the signed sum of its
   # bytes, with the checksum field itself as spaces.
   private def tar_type(data : Bytes) : String?
     return unless header = data[0, 512]?
-    return "application/x-tar" if match?(header, "ustar".to_slice, 257)
+    return "application/x-tar" if header[257, 8]?.try { |magic| magic[0, 6]?.in?(TAR_MAGICS) || magic == GNU_TAR_MAGIC }
     return unless checksum = tar_octal(header[148, 8])
 
     unsigned = signed = 0_i64
@@ -343,5 +351,17 @@ module MimeMagic
   # being 1 or 3 shifted left.
   private def lzma_dictionary_size?(size : UInt32) : Bool
     (size >> size.trailing_zeros_count).in?(1, 3)
+  end
+
+  # Leading signatures of the older StuffIt archives (i.e. `SIT!`), followed
+  # by `rLau` at the offset 10.
+  private STUFFIT_SIGNATURES = {
+    "SIT!", "ST46", "ST50", "ST60", "ST65", "STin", "STi2", "STi3", "STi4",
+  }.map(&.to_slice)
+
+  # Returns the mime type of the older StuffIt archives, told by their leading
+  # signature and `rLau` following it.
+  private def stuffit_type(data : Bytes) : String?
+    "application/x-stuffit" if match?(data, "rLau".to_slice, 10) && data[0, 4]?.in?(STUFFIT_SIGNATURES)
   end
 end

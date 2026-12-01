@@ -43,6 +43,19 @@ module MimeMagic
     !!data[12, 4]?.try(&.all?(&.in?(0x20..0x7E)))
   end
 
+  # Leading bytes of the PostScript Type 1 fonts (the binary ones, PFB), at
+  # the offset 6, following the header of their leading segment (`0x80` and
+  # the ASCII segment type, followed by its length).
+  private PFB_MAGIC_NUMBERS = {"%!PS-AdobeFont", "%PS-AdobeFont-1.", "%!FontType1"}.map(&.to_slice)
+
+  # Returns the mime type of the PostScript Type 1 fonts (the binary ones),
+  # see `PFB_MAGIC_NUMBERS`.
+  private def pfb_type(data : Bytes) : String?
+    return unless match?(data, "\x80\x01".to_slice)
+
+    "font/x-postscript-pfb" if PFB_MAGIC_NUMBERS.any? { |magic| match?(data, magic, 6) }
+  end
+
   # Returns the mime type of PDF, the `%PDF-` header of which might follow
   # some other data (within the first 1024 bytes), see the PDF spec,
   # appendix H.
