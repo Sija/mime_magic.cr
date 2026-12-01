@@ -36,7 +36,7 @@ end
 
 ## Precision
 
-The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (`nil`), or told as the more generic type of the format (i.e. `application/zip` for a DOCX, or `application/xml` for an SVG), never as an unrelated one.
+The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (`nil`), or told as the more generic type of the format (i.e. `application/zip` for a DOCX, or `application/xml` for an SVG), never as an unrelated one — except for the two formats best guessed when the bytes telling them apart lie past the data: the audio led by an ID3 tag, told as MP3 (by far the most common), and the `MZ` executables, told as PE.
 
 - **16 bytes** are enough for the formats told by their magic numbers alone (i.e. JPEG, PNG, GIF, PDF, gzip, MP4).
 - **Up to 512 bytes** are needed for the ones told by the fields following them (i.e. the shebang line of the scripts, the `ustar` magic of tar at the offset 257, the PE header of the Windows executables).

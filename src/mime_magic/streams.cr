@@ -62,7 +62,8 @@ module MimeMagic
   # its version (2.2 to 2.4), revision (0), flags (only the upper 4 bits
   # being defined) and the syncsafe size (each byte lacking the highest
   # bit): FLAC or AAC (ADTS), when found following the tag, MP3 otherwise,
-  # being by far the most common.
+  # being by far the most common (i.e. when the tag, with the cover art,
+  # lies past the *data*).
   private def id3_type(data : Bytes) : String?
     return unless match?(data, "ID3".to_slice) && (header = data[0, 10]?)
     return unless header[3].in?(2..4) && header[4] == 0
