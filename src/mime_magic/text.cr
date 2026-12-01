@@ -167,15 +167,22 @@ module MimeMagic
     "image/x-bitmap" if line.ascii_only? && line.matches?(XBM_REGEX)
   end
 
-  # Returns the mime type of the Netpbm formats, i.e. `P6\n640 480\n255\n...`
+  # Leading characters of the tokens of the PAM header (i.e. `WIDTH`), told
+  # by them in any order, following its magic number.
+  private PAM_HEADER_TOKENS = "WHDMTE".to_slice
+
+  # Returns the mime type of the Netpbm formats, i.e. `P6\n640 480\n255\n...`,
+  # told by their magic number, followed by whitespace, and their width (or
+  # a comment), or the tokens of the PAM header, unlike the text (i.e.
+  # `P1 plan`).
   private def netpbm_type(data : Bytes) : String?
     return unless data.size > 2 && data[0] == 'P'.ord && data[2].unsafe_chr.ascii_whitespace?
-
-    digit = data[1].unsafe_chr
+    return unless type = NETPBM_TYPES[digit = data[1].unsafe_chr]?
     # The PAM header ends its magic number with a newline, unlike the
     # (otherwise alike) XV thumbnails, i.e. `P7 332\n`
     return if digit == '7' && data[2] != '\n'.ord
+    return unless byte = strip_leading_whitespace(data + 2)[0]?
 
-    NETPBM_TYPES[digit]?
+    type if byte == '#'.ord || (digit == '7' ? byte.in?(PAM_HEADER_TOKENS) : byte.unsafe_chr.ascii_number?)
   end
 end

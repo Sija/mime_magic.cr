@@ -84,14 +84,20 @@ describe MimeMagic do
 
     it "tells the mime type of the Netpbm formats by the leading bytes" do
       it_tells({
-        "P1\n"           => "image/x-portable-bitmap",
-        "P2\n"           => "image/x-portable-graymap",
-        "P3 "            => "image/x-portable-pixmap",
-        "P4\n"           => "image/x-portable-bitmap",
-        "P5\r"           => "image/x-portable-graymap",
-        "P6\t"           => "image/x-portable-pixmap",
-        "P6\n2 2\n255\n" => "image/x-portable-pixmap",
-        "P7\nWIDTH 2\n"  => "image/x-portable-arbitrarymap",
+        "P1\n2 2\n"                 => "image/x-portable-bitmap",
+        "P2\n2 2\n255\n"            => "image/x-portable-graymap",
+        "P3 2 2 255 "               => "image/x-portable-pixmap",
+        "P4\n# GIMP\n2 2\n"         => "image/x-portable-bitmap",
+        "P5\r\n2 2\r\n255\r\n"      => "image/x-portable-graymap",
+        "P6\t2\t2\t255\n"           => "image/x-portable-pixmap",
+        "P6\n2 2\n255\n"            => "image/x-portable-pixmap",
+        "P7\nWIDTH 2\n"             => "image/x-portable-arbitrarymap",
+        "P7\n# comment\nHEIGHT 2\n" => "image/x-portable-arbitrarymap",
+        # ...unlike the text, or the headers cut short before the width
+        "P1 plan\n"             => nil,
+        "P6 is a part number\n" => nil,
+        "P7\nwidth 2\n"         => nil,
+        "P6\n"                  => nil,
       })
     end
 
