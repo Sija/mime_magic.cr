@@ -386,10 +386,13 @@ describe MimeMagic do
         "QFI\xFB\0\0\0\x03"                                       => "application/x-qemu-disk",
         Bytes[0x28, 0xB5, 0x2F, 0xFD, 0x04, 0x00]                 => "application/zstd",
         # Skippable frames (followed by a Zstandard one, or cut short)
-        Bytes[0x50, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 1, 2, 3, 4, 0x28, 0xB5, 0x2F, 0xFD] => "application/zstd",
-        Bytes[0x5F, 0x2A, 0x4D, 0x18, 0xFF, 0, 0, 0, 1, 2]                            => "application/zstd",
-        Bytes[0x04, 0x22, 0x4D, 0x18, 0x64, 0x40, 0xA7]                               => "application/x-lz4",
-        Bytes[0x02, 0x21, 0x4C, 0x18]                                                 => "application/x-lz4",
+        Bytes[0x50, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 1, 2, 3, 4, 0x28, 0xB5, 0x2F, 0xFD]                   => "application/zstd",
+        Bytes[0x50, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 1, 2, 3, 4, 0x04, 0x22, 0x4D, 0x18, 0x64, 0x40, 0xA7] => "application/x-lz4",
+        # ...telling neither, being shared by both, when only they are found
+        Bytes[0x5F, 0x2A, 0x4D, 0x18, 0xFF, 0, 0, 0, 1, 2]    => nil,
+        Bytes[0x50, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 1, 2, 3, 4] => nil,
+        Bytes[0x04, 0x22, 0x4D, 0x18, 0x64, 0x40, 0xA7]       => "application/x-lz4",
+        Bytes[0x02, 0x21, 0x4C, 0x18]                         => "application/x-lz4",
         # The LZ4 frame descriptor of another version
         Bytes[0x04, 0x22, 0x4D, 0x18, 0x00, 0x40] => nil,
       })

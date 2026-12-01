@@ -244,9 +244,9 @@ module MimeMagic
 
   # Returns the mime type of Zstandard and LZ4 (in its frame format, or the
   # legacy one), told by the magic number of their leading frame, skipping
-  # the skippable ones (shared by both) within the *data*. Told as Zstandard, when only the skippable ones are found.
+  # the skippable ones within the *data*. Being shared by both, they tell
+  # neither, when only they are found.
   private def frame_compression_type(data : Bytes) : String?
-    skipped = false
     offset = 0
 
     while magic = uint32_le(data, offset)
@@ -259,16 +259,14 @@ module MimeMagic
         return "application/x-lz4" if lz4_frame_descriptor?(data, offset + 4)
         return
       when 0x184D2A50..0x184D2A5F
-        skipped = true
-        return "application/zstd" unless size = uint32_le(data, offset + 4)
+        return unless size = uint32_le(data, offset + 4)
         # Lying past the *data*, its size checked against the bytes left
-        return "application/zstd" if size.to_i64 + 8 > data.size - offset
+        return if size.to_i64 + 8 > data.size - offset
         offset += 8 + size.to_i
       else
-        break
+        return
       end
     end
-    "application/zstd" if skipped
   end
 
   # Whether the LZ4 frame descriptor at the *offset* is valid: its version
