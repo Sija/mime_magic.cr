@@ -1,6 +1,6 @@
 # mime_magic [![CI](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml) [![Releases](https://img.shields.io/github/release/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/releases) [![License](https://img.shields.io/github/license/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/blob/master/LICENSE)
 
-Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~300 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
+Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~340 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
 
 ## Installation
 
@@ -37,7 +37,7 @@ end
 
 ## Precision
 
-The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (`nil`), or told as the more generic type of the format (i.e. `application/zip` for a DOCX, or `application/xml` for an SVG), never as an unrelated one — except for the two formats best guessed when the bytes telling them apart lie past the data: the audio led by an ID3 tag, told as MP3 (by far the most common), and the `MZ` executables, told as PE.
+The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (`nil`), or told as the more generic type of the format (i.e. `application/zip` for a DOCX, `image/tiff` for a NEF, or `application/xml` for an SVG), never as an unrelated one — except for the two formats best guessed when the bytes telling them apart lie past the data: the audio led by an ID3 tag, told as MP3 (by far the most common), and the `MZ` executables, told as PE.
 
 - **16 bytes** are enough for the formats told by their magic numbers alone (i.e. JPEG, PNG, GIF, PDF, gzip, MP4).
 - **Up to 512 bytes** are needed for the ones told by the fields following them (i.e. the shebang line of the scripts, the `ustar` magic of tar at the offset 257, the PE header of the Windows executables).
@@ -70,12 +70,12 @@ How `mime_magic` compares with [libmagic](https://www.darwinsys.com/file/) (as o
 
 |                          | mime_magic                                                                 | libmagic                                                                       |
 | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Implementation           | Pure Crystal, no dependencies                                              | C library, with a compiled magic database (`magic.mgc`)                        |
+| Implementation           | Crystal, with no dependencies but its standard library (and the zlib it links to) | C library, with a compiled magic database (`magic.mgc`)                        |
 | Data looked at           | As much as given (by default, 4096 bytes read from an `IO`)                | Up to 7 MiB, and the file itself (i.e. empty files, directories, symlinks)     |
-| Scope                    | ~300 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
+| Scope                    | ~340 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
 | Unknown data             | `nil`                                                                      | `application/octet-stream`                                                     |
 | Plain text               | Not detected, apart from markup, scripts (by their shebang) and some line-based formats (i.e. vCard, iCalendar, M3U, SRT, WebVTT, e-mails) | Detected heuristically (`text/plain`, JSON, CSV, source code and alike), along with the charset |
-| Compressed data          | Not looked into (apart from the ZIP-based formats)                         | Looked into, with `--uncompress`                                               |
+| Compressed data          | Not looked into (apart from the ZIP-based formats, i.e. the content types of OOXML) | Looked into, with `--uncompress`                                               |
 | Naming of the mime types | IANA-registered first, never the legacy aliases (i.e. `x-` ones)           | Mixed (IANA-registered, `x-` and legacy ones)                                  |
 
 Mime types told for the same formats, where they differ:
@@ -100,6 +100,7 @@ Mime types told for the same formats, where they differ:
 | ISO 9660 image                            | `application/vnd.efi.iso`           | `application/x-iso9660-image`   |
 | XML                                       | `application/xml`                   | `text/xml`                      |
 | RSS, Atom, GPX, DASH and other XML-based  | `application/rss+xml` and alike     | `text/xml`                      |
+| NEF, ARW and DNG camera raws              | `image/x-nikon-nef` and alike       | `image/tiff`                    |
 | RTF                                       | `application/rtf`                   | `text/rtf`                      |
 | FDF                                       | `application/fdf`                   | `application/vnd.fdf`           |
 | dBase                                     | `application/vnd.dbf`               | `application/x-dbf`             |

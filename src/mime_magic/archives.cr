@@ -10,22 +10,6 @@ module MimeMagic
   # Valid mime type (`type/subtype`), see RFC 6838, section 4.2.
   private MIME_TYPE_REGEX = /\A[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z/i
 
-  # Leading entries of the Office Open XML documents (the first one being
-  # one of them), the latter being directories.
-  private OOXML_LEADING_ENTRIES = {
-    "[Content_Types].xml".to_slice, "_rels/".to_slice, "docProps/".to_slice,
-    "customXml/".to_slice, "[trash]/".to_slice,
-  }
-
-  # Mime types of the Office Open XML documents, by the directory of their
-  # main part.
-  private OOXML_TYPES = {
-    {"word/".to_slice, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
-    {"xl/".to_slice, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
-    {"ppt/".to_slice, "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
-    {"visio/".to_slice, "application/vnd.ms-visio.drawing.main+xml"},
-  }
-
   # Mime types of the ZIP-based formats, by the name of an entry telling
   # them apart.
   private ZIP_ENTRY_TYPES = {
@@ -38,6 +22,8 @@ module MimeMagic
     "3D/3dmodel.model".to_slice => "model/3mf",
     # XPS documents, by their fixed document sequence part
     "FixedDocumentSequence.fdseq".to_slice => "application/vnd.ms-xpsdocument",
+    # Firefox extensions, by their signature
+    "META-INF/mozilla.rsa".to_slice => "application/x-xpinstall",
   }
 
   # Names of the leading entry of the Java archives (the manifest, or its
@@ -62,18 +48,22 @@ module MimeMagic
     # The executable JARs, by the `0xCAFE` extra field of their leading entry,
     # told as such unless a later entry tells otherwise (i.e. of APK)
     executable_jar = false
+    # Looked into once, so that no more than one entry is uncompressed
+    content_types_found = false
 
-    each_zip_entry(data) do |name, content, extra|
+    each_zip_entry(data) do |entry|
+      name = entry.name
       if first_name.nil?
         first_name = name
-        executable_jar = uint16_le(extra, 0) == 0xCAFE
-        type = zip_leading_entry_type(name, content)
+        executable_jar = uint16_le(entry.extra, 0) == 0xCAFE
+        type = zip_leading_entry_type(name, entry.content)
         return type if type
       end
       office_type ||= ooxml_type(name)
-      if type = ZIP_ENTRY_TYPES[name]?
+      if type = ZIP_ENTRY_TYPES[name]? || zip_entry_content_type(entry, content_types_found)
         return type
       end
+      content_types_found ||= name == OOXML_CONTENT_TYPES_ENTRY
     end
     return unless first_name
 
@@ -83,11 +73,13 @@ module MimeMagic
     "application/java-archive" if executable_jar || first_name.in?(JAR_LEADING_ENTRIES)
   end
 
-  # Returns the mime type of the Office Open XML documents, told by the
-  # *name* of the entry lying in the directory of their main part.
-  private def ooxml_type(name : Bytes) : String?
-    OOXML_TYPES.each do |(directory, type)|
-      return type if match?(name, directory)
+  # Returns the mime type told by the content of the given *entry* of the
+  # ZIP-based formats: the content types of the Office Open XML ones (unless
+  # already found), or the document of the iWork ones.
+  private def zip_entry_content_type(entry : ZipEntry, content_types_found : Bool) : String?
+    case entry.name
+    when OOXML_CONTENT_TYPES_ENTRY     then ooxml_main_type(entry) unless content_types_found
+    when "Index/Document.iwa".to_slice then iwork_type(entry)
     end
   end
 
@@ -112,25 +104,25 @@ module MimeMagic
     type if type.ascii_only? && type.matches?(MIME_TYPE_REGEX)
   end
 
-  # Whether the given *name* of the leading entry is the one of the Office
-  # Open XML documents.
-  private def ooxml_leading_entry?(name : Bytes) : Bool
-    OOXML_LEADING_ENTRIES.any? do |entry|
-      entry[-1] == '/'.ord ? match?(name, entry) : name == entry
-    end
-  end
-
   # The number of the ZIP entries `each_zip_entry` yields at most, the ones
   # telling the ZIP-based formats apart leading them (i.e. `mimetype`, or
   # `[Content_Types].xml`), so that the archives of many (i.e. empty) entries
   # aren't walked through as a whole.
   private MAX_ZIP_ENTRIES = 1024
 
-  # Yields the name, the content (if stored uncompressed and found within
-  # the *data*, `nil` otherwise) and the extra field of the ZIP entries, by
-  # their local file headers, following each other within the *data* (up to
-  # `MAX_ZIP_ENTRIES`).
-  private def each_zip_entry(data : Bytes, & : Bytes, Bytes?, Bytes ->) : Nil
+  # The ZIP entry: its name, extra field, compression method, and data (as
+  # compressed), as far as it's found, *whole* or not (as are the streamed
+  # ones, their data being followed by the rest of the archive).
+  private record ZipEntry, name : Bytes, extra : Bytes, method : UInt16, data : Bytes, whole : Bool do
+    # Returns the content, if stored uncompressed and found as a whole.
+    def content : Bytes?
+      data if method.zero? && whole
+    end
+  end
+
+  # Yields the ZIP entries, by their local file headers, following each other
+  # within the *data* (up to `MAX_ZIP_ENTRIES`).
+  private def each_zip_entry(data : Bytes, & : ZipEntry ->) : Nil
     offset = 0
 
     MAX_ZIP_ENTRIES.times do
@@ -142,12 +134,21 @@ module MimeMagic
       return unless extra = data[offset + 30 + name_size, extra_size]?
 
       content_offset = offset + 30 + name_size + extra_size
-      content = data[content_offset, compressed_size]? if method.zero? && compressed_size <= data.size
+      content, whole = zip_entry_data(data + content_offset, compressed_size, flags)
 
-      yield name, content, extra
+      yield ZipEntry.new(name, extra, method, content, whole)
 
       offset = next_zip_entry_offset(data, content_offset, compressed_size, flags) || return
     end
+  end
+
+  # Returns the data of the ZIP entry the *rest* of the archive starts with,
+  # as far as it's found, and whether it is as a whole, see `ZipEntry`.
+  private def zip_entry_data(rest : Bytes, compressed_size : UInt32, flags : UInt16) : {Bytes, Bool}
+    streamed = flags.bit(3) == 1 && compressed_size.zero?
+    return {rest, false} if streamed || compressed_size > rest.size
+
+    {rest[0, compressed_size.to_i], true}
   end
 
   # Returns the offset of the local file header following the content
@@ -253,6 +254,17 @@ module MimeMagic
   # ones, sharing it (followed by a little-endian offset instead).
   private def git_pack_type(data : Bytes) : String?
     "application/x-git" if match?(data, "PACK".to_slice) && uint32_be(data, 4).in?(2, 3)
+  end
+
+  # Returns the mime type of the Electron archives (ASAR), told by the sizes
+  # leading them (as of Chromium's Pickle: 4, followed by the ones of the
+  # header, its payload and the JSON string, each within the previous one),
+  # and the JSON header itself, led by the `files` key.
+  private def asar_type(data : Bytes) : String?
+    return unless uint32_le(data, 0) == 4 && match?(data, %({"files":).to_slice, 16)
+    return unless (header = uint32_le(data, 4)) && (payload = uint32_le(data, 8)) && (json = uint32_le(data, 12))
+
+    "application/x-asar" if header > payload && payload > json
   end
 
   # Returns the mime type of the Apple disk images (and alike) led by the
