@@ -1048,14 +1048,32 @@ describe MimeMagic do
       end
       # The timestamp of the leading M2TS packet matching the binary cpio magic
       m2ts = Samples.ts_packets(192, 3).tap { |data| Bytes[0x71, 0xC7].copy_to(data) }
+      # ...and its leading packet a valid header of a binary cpio member as well
+      # (a directory, of a 4 bytes long name), unlike the header of the next
+      # member following it
+      m2ts_cpio = Samples.ts_packets(192, 3).tap do |data|
+        Bytes[0x71, 0xC7].copy_to(data)
+        data[6] = 0x40
+        data[21] = 4
+        "abc\0".to_slice.copy_to(data + 26)
+      end
+      # The binary cpio archive of 2 members (the leading one of 3 bytes of
+      # data), followed by the trailer
+      cpio = Samples.binary_cpio_header("a.txt", size: 3) + "abc\0".to_slice +
+             Samples.binary_cpio_header("b.txt") + Samples.binary_cpio_header("TRAILER!!!", mode: 0)
       it_tells({
         spiff         => "image/jls",
         mz            => "application/vnd.microsoft.portable-executable",
         mz[0, 0x1000] => nil,
         m2ts          => "video/mp2t",
         # ...left untold, when cut short of its 3 packets
-        m2ts[0, 16]  => nil,
-        m2ts[0, 192] => nil,
+        m2ts[0, 16]                             => nil,
+        m2ts[0, 192]                            => nil,
+        m2ts_cpio                               => "video/mp2t",
+        m2ts_cpio[0, 192]                       => nil,
+        cpio                                    => "application/x-cpio",
+        cpio[0, 40]                             => "application/x-cpio",
+        cpio.dup.tap { |data| data[36] = 0x00 } => nil,
         # The fill bytes preceding the markers of JPEG-LS, leading and following
         # the SPIFF header
         Bytes[0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xF7, 0x00, 0x0B] => "image/jls",

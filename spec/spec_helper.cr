@@ -77,15 +77,17 @@ module Samples
     end
   end
 
-  # Returns the header (26 bytes long) of the leading member of the cpio
-  # archive of the (old) binary format, followed by its *name* (and its
-  # terminator), in the given byte *format*, of the given *mode*.
-  def binary_cpio_header(name : String, *, mode : Int32 = 0o100644, format : IO::ByteFormat = IO::ByteFormat::LittleEndian) : Bytes
+  # Returns the header (26 bytes long) of a member of the cpio archive of the
+  # (old) binary format, followed by its *name* (and its terminator, padded
+  # to 2 bytes), in the given byte *format*, of the given *mode* and data
+  # *size* (its data not included).
+  def binary_cpio_header(name : String, *, mode : Int32 = 0o100644, size : Int32 = 0, format : IO::ByteFormat = IO::ByteFormat::LittleEndian) : Bytes
     io = IO::Memory.new
-    {0o070707, 0, 0, mode, 0, 0, 1, 0, 0, 0, name.bytesize + 1, 0, 0}.each do |value|
+    {0o070707, 0, 0, mode, 0, 0, 1, 0, 0, 0, name.bytesize + 1, size >> 16, size & 0xFFFF}.each do |value|
       io.write_bytes(value.to_u16, format)
     end
     io << name << '\0'
+    io << '\0' if name.bytesize.even?
     io.to_slice
   end
 

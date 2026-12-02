@@ -386,24 +386,45 @@ module MimeMagic
 
   # Returns the mime type of the cpio archives of the (old) binary format, told
   # by their magic number (`0o070707`, telling the byte order of the header,
-  # 26 bytes long), the file type of the leading member (or the trailer of
-  # the empty archives, `TRAILER!!!`), and the size of its name (its
-  # terminator following it, if within the *data*), the magic number alone
-  # being short enough to match the data of other formats now and then
-  # (i.e. the timestamps of M2TS), hence checked after them.
+  # 26 bytes long) and their leading member (see `binary_cpio_member?`), the
+  # magic number alone being short enough to match the data of other formats
+  # now and then (i.e. the timestamps of M2TS), hence checked after them.
   private def binary_cpio_type(data : Bytes) : String?
     return unless header = data[0, 26]?
 
-    case header[0, 2]
-    when "\xC7\x71".to_slice then format = IO::ByteFormat::LittleEndian
-    when "\x71\xC7".to_slice then format = IO::ByteFormat::BigEndian
-    else                          return
-    end
-    mode = format.decode(UInt16, header[6, 2]).to_i
-    name_size = format.decode(UInt16, header[20, 2]).to_i
-    return unless name_size.in?(1..MAX_CPIO_NAME_SIZE)
-    return unless (mode & 0o170000).in?(CPIO_FILE_TYPES) || (mode == 0 && match?(data, "TRAILER!!!\0".to_slice, 26))
+    format =
+      case header[0, 2]
+      when "\xC7\x71".to_slice then IO::ByteFormat::LittleEndian
+      when "\x71\xC7".to_slice then IO::ByteFormat::BigEndian
+      else                          return
+      end
+    "application/x-cpio" if binary_cpio_member?(data, header, format)
+  end
 
-    "application/x-cpio" unless data[26 + name_size - 1]?.try(&.!= 0)
+  # Whether the leading member of the binary cpio archive (its *header* read
+  # in the given byte *format*) is valid, as far as it's found: the size of
+  # its name (its terminator following it), and either the trailer of the
+  # empty archives (`TRAILER!!!`), or the file type and the number of the
+  # links (at least 1) of a member, followed by the header of the next one
+  # (past its name and data, each padded to 2 bytes).
+  private def binary_cpio_member?(data : Bytes, header : Bytes, format) : Bool
+    name_size = cpio_field(header, 20, format)
+    return false unless name_size.in?(1..MAX_CPIO_NAME_SIZE)
+    return false if data[26 + name_size - 1]?.try(&.!= 0)
+
+    mode = cpio_field(header, 6, format)
+    return match?(data, "TRAILER!!!\0".to_slice, 26) if mode.zero?
+    return false unless (mode & 0o170000).in?(CPIO_FILE_TYPES) && cpio_field(header, 12, format) > 0
+
+    # Its size being 2 words, the high one first
+    size = (cpio_field(header, 22, format).to_i64 << 16) | cpio_field(header, 24, format)
+    following = 26_i64 + name_size + (name_size & 1) + size + (size & 1)
+    following > data.size - 2 || data[following.to_i, 2] == header[0, 2]
+  end
+
+  # Returns the 16-bit field of the binary cpio *header* at the *offset*, in
+  # the given byte *format*.
+  private def cpio_field(header : Bytes, offset : Int32, format) : Int32
+    format.decode(UInt16, header[offset, 2]).to_i
   end
 end
