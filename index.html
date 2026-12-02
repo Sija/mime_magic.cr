@@ -69,10 +69,10 @@
 
 
 <div class="main-content">
-<h1><a id="mime-magic" class="anchor" href="#mime-magic">  <svg class="octicon-link" aria-hidden="true">
+<h1><a id="mime-magic-ci-releases-license" class="anchor" href="#mime-magic-ci-releases-license">  <svg class="octicon-link" aria-hidden="true">
     <use href="#octicon-link"/>
   </svg>
-</a>mime_magic</h1>
+</a>mime_magic <a href="https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml"><img src="https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml/badge.svg" alt="CI" /></a> <a href="https://github.com/Sija/mime_magic.cr/releases"><img src="https://img.shields.io/github/release/Sija/mime_magic.cr.svg" alt="Releases" /></a> <a href="https://github.com/Sija/mime_magic.cr/blob/master/LICENSE"><img src="https://img.shields.io/github/license/Sija/mime_magic.cr.svg" alt="License" /></a></h1>
 <p>Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~300 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).</p>
 <h2><a id="installation" class="anchor" href="#installation">
   <svg class="octicon-link" aria-hidden="true">
@@ -196,7 +196,7 @@
 <p>Run specs with:</p>
 <pre><code class="language-console">crystal spec</code></pre>
 <p>And lint the code with (once installed by <code>shards install</code>):</p>
-<pre><code class="language-console">bin/ameba</code></pre>
+<pre><code class="language-console">./lib/ameba/bin/ameba.cr</code></pre>
 <h2><a id="contributing" class="anchor" href="#contributing">
   <svg class="octicon-link" aria-hidden="true">
     <use href="#octicon-link"/>
