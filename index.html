@@ -73,7 +73,7 @@
     <use href="#octicon-link"/>
   </svg>
 </a>mime_magic <a href="https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml"><img src="https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml/badge.svg" alt="CI" /></a> <a href="https://github.com/Sija/mime_magic.cr/releases"><img src="https://img.shields.io/github/release/Sija/mime_magic.cr.svg" alt="Releases" /></a> <a href="https://github.com/Sija/mime_magic.cr/blob/master/LICENSE"><img src="https://img.shields.io/github/license/Sija/mime_magic.cr.svg" alt="License" /></a></h1>
-<p>Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~300 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).</p>
+<p>Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~340 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).</p>
 <h2><a id="installation" class="anchor" href="#installation">
   <svg class="octicon-link" aria-hidden="true">
     <use href="#octicon-link"/>
@@ -116,7 +116,7 @@
     <use href="#octicon-link"/>
   </svg>
 </a>Precision</h2>
-<p>The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (<code>nil</code>), or told as the more generic type of the format (i.e. <code>application/zip</code> for a DOCX, or <code>application/xml</code> for an SVG), never as an unrelated one — except for the two formats best guessed when the bytes telling them apart lie past the data: the audio led by an ID3 tag, told as MP3 (by far the most common), and the <code>MZ</code> executables, told as PE.</p>
+<p>The more of the data is given, the more precise the mime type told is. Given fewer bytes, it's either left untold (<code>nil</code>), or told as the more generic type of the format (i.e. <code>application/zip</code> for a DOCX, <code>image/tiff</code> for a NEF, or <code>application/xml</code> for an SVG), never as an unrelated one — except for the two formats best guessed when the bytes telling them apart lie past the data: the audio led by an ID3 tag, told as MP3 (by far the most common), and the <code>MZ</code> executables, told as PE.</p>
 <ul>
 <li><strong>16 bytes</strong> are enough for the formats told by their magic numbers alone (i.e. JPEG, PNG, GIF, PDF, gzip, MP4).</li>
 <li><strong>Up to 512 bytes</strong> are needed for the ones told by the fields following them (i.e. the shebang line of the scripts, the <code>ustar</code> magic of tar at the offset 257, the PE header of the Windows executables).</li>
@@ -152,12 +152,12 @@
 <p>How <code>mime_magic</code> compares with <a href="https://www.darwinsys.com/file/">libmagic</a> (as of <code>file</code> 5.48, i.e. <code>file --mime-type</code>):</p>
 <p>|                          | mime_magic                                                                 | libmagic                                                                       |
 | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Implementation           | Pure Crystal, no dependencies                                              | C library, with a compiled magic database (<code>magic.mgc</code>)                        |
+| Implementation           | Crystal, with no dependencies but its standard library (and the zlib it links to) | C library, with a compiled magic database (<code>magic.mgc</code>)                        |
 | Data looked at           | As much as given (by default, 4096 bytes read from an <code>IO</code>)                | Up to 7 MiB, and the file itself (i.e. empty files, directories, symlinks)     |
-| Scope                    | ~300 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
+| Scope                    | ~340 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
 | Unknown data             | <code>nil</code>                                                                      | <code>application/octet-stream</code>                                                     |
 | Plain text               | Not detected, apart from markup, scripts (by their shebang) and some line-based formats (i.e. vCard, iCalendar, M3U, SRT, WebVTT, e-mails) | Detected heuristically (<code>text/plain</code>, JSON, CSV, source code and alike), along with the charset |
-| Compressed data          | Not looked into (apart from the ZIP-based formats)                         | Looked into, with <code>--uncompress</code>                                               |
+| Compressed data          | Not looked into (apart from the ZIP-based formats, i.e. the content types of OOXML) | Looked into, with <code>--uncompress</code>                                               |
 | Naming of the mime types | IANA-registered first, never the legacy aliases (i.e. <code>x-</code> ones)           | Mixed (IANA-registered, <code>x-</code> and legacy ones)                                  |</p>
 <p>Mime types told for the same formats, where they differ:</p>
 <p>| Format                                    | mime_magic                          | libmagic                        |
@@ -180,6 +180,7 @@
 | ISO 9660 image                            | <code>application/vnd.efi.iso</code>           | <code>application/x-iso9660-image</code>   |
 | XML                                       | <code>application/xml</code>                   | <code>text/xml</code>                      |
 | RSS, Atom, GPX, DASH and other XML-based  | <code>application/rss+xml</code> and alike     | <code>text/xml</code>                      |
+| NEF, ARW and DNG camera raws              | <code>image/x-nikon-nef</code> and alike       | <code>image/tiff</code>                    |
 | RTF                                       | <code>application/rtf</code>                   | <code>text/rtf</code>                      |
 | FDF                                       | <code>application/fdf</code>                   | <code>application/vnd.fdf</code>           |
 | dBase                                     | <code>application/vnd.dbf</code>               | <code>application/x-dbf</code>             |
