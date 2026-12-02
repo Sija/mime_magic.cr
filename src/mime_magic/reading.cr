@@ -1,0 +1,99 @@
+module MimeMagic
+  # Leading bytes of the UTF-8 byte order mark.
+  private UTF8_BOM = Bytes[0xEF, 0xBB, 0xBF]
+
+  # Whether the *data* has the given *magic* bytes at the *offset*.
+  private def match?(data : Bytes, magic : Bytes, offset : Int32 = 0) : Bool
+    data[offset, magic.size]? == magic
+  end
+
+  # Whether the *data* has the given (ASCII) *magic* bytes at its start,
+  # ignoring the case of the ASCII letters.
+  private def match_ignoring_case?(data : Bytes, magic : Bytes) : Bool
+    return false if data.size < magic.size
+
+    (0...magic.size).all? do |index|
+      ascii_downcase(data[index]) == ascii_downcase(magic[index])
+    end
+  end
+
+  # Returns the given *byte* lowercased, if it's an ASCII uppercase letter.
+  private def ascii_downcase(byte : UInt8) : UInt8
+    byte.in?('A'.ord..'Z'.ord) ? byte | 0x20 : byte
+  end
+
+  # Returns the *data* past the leading UTF-8 byte order mark, if any.
+  private def skip_utf8_bom(data : Bytes) : Bytes
+    match?(data, UTF8_BOM) ? data + UTF8_BOM.size : data
+  end
+
+  # Returns the *data* stripped of the leading UTF-8 byte order mark and
+  # whitespace, if any.
+  private def strip_leading_whitespace(data : Bytes) : Bytes
+    data = skip_utf8_bom(data)
+    offset = data.index { |byte| !byte.unsafe_chr.ascii_whitespace? } || data.size
+    data + offset
+  end
+
+  # The number of the bytes `each_line` looks for the line terminator within,
+  # the text formats told by their leading lines having them short, so that
+  # the (binary) data lacking them isn't searched for it as a whole.
+  private MAX_LINE_BYTESIZE = 4096
+
+  # Yields the lines of the *data* (without their `\n` or `\r\n` terminators),
+  # along with their indexes, up to the last one terminated within the *data*
+  # (and within `MAX_LINE_BYTESIZE`).
+  private def each_line(data : Bytes, & : Bytes, Int32 ->) : Nil
+    index = 0
+    while terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
+      line = data[0, terminator]
+      yield (line[-1]? == '\r'.ord ? line[0, line.size - 1] : line), index
+      data += terminator + 1
+      index += 1
+    end
+  end
+
+  # Returns the first line of the *data*, see `each_line`, or `nil` if it's
+  # not terminated within the *data*.
+  private def first_line(data : Bytes) : Bytes?
+    each_line(data) { |line| return line }
+  end
+
+  # Returns the offset of the first occurrence of the *needle* in the
+  # *data*, starting at the *offset*, or `nil` if it's not found.
+  private def index_of(data : Bytes, needle : Bytes, offset : Int32 = 0) : Int32?
+    return if needle.empty?
+
+    first = needle[0]
+    while offset <= data.size - needle.size
+      return unless index = data.index(first, offset)
+      return if index > data.size - needle.size
+      return index if match?(data, needle, index)
+      offset = index + 1
+    end
+  end
+
+  # Returns the 16-bit unsigned integer (little-endian) at the *offset* of
+  # the *data*, or `nil` if it's cut short.
+  private def uint16_le(data : Bytes, offset : Int32) : UInt16?
+    (bytes = data[offset, 2]?) && IO::ByteFormat::LittleEndian.decode(UInt16, bytes)
+  end
+
+  # Returns the 16-bit unsigned integer (big-endian) at the *offset* of
+  # the *data*, or `nil` if it's cut short.
+  private def uint16_be(data : Bytes, offset : Int32) : UInt16?
+    (bytes = data[offset, 2]?) && IO::ByteFormat::BigEndian.decode(UInt16, bytes)
+  end
+
+  # Returns the 32-bit unsigned integer (little-endian) at the *offset* of
+  # the *data*, or `nil` if it's cut short.
+  private def uint32_le(data : Bytes, offset : Int32) : UInt32?
+    (bytes = data[offset, 4]?) && IO::ByteFormat::LittleEndian.decode(UInt32, bytes)
+  end
+
+  # Returns the 32-bit unsigned integer (big-endian) at the *offset* of
+  # the *data*, or `nil` if it's cut short.
+  private def uint32_be(data : Bytes, offset : Int32) : UInt32?
+    (bytes = data[offset, 4]?) && IO::ByteFormat::BigEndian.decode(UInt32, bytes)
+  end
+end
