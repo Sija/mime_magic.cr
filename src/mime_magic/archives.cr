@@ -375,15 +375,35 @@ module MimeMagic
     "application/x-compress" if flags & 0x60 == 0 && (flags & 0x1F).in?(9..16)
   end
 
-  # Leading bytes of the cpio archives of the (old) binary format, in either
-  # byte order.
-  private BINARY_CPIO_MAGIC_NUMBERS = {"\xC7\x71".to_slice, "\x71\xC7".to_slice}
+  # File types of the cpio archive members (`c_mode & 0o170000`): FIFO,
+  # character device, directory, block device, regular file, symbolic link
+  # and socket.
+  private CPIO_FILE_TYPES = {0o010000, 0o020000, 0o040000, 0o060000, 0o100000, 0o120000, 0o140000}
 
-  # Returns the mime type of the cpio archives of the (old) binary format,
-  # told by their magic number, being short enough to match the data of
-  # other formats now and then (i.e. the timestamps of M2TS), hence checked
-  # after them.
+  # The length of the names of the cpio archive members at most (their
+  # terminator included).
+  private MAX_CPIO_NAME_SIZE = 4096
+
+  # Returns the mime type of the cpio archives of the (old) binary format, told
+  # by their magic number (`0o070707`, telling the byte order of the header,
+  # 26 bytes long), the file type of the leading member (or the trailer of
+  # the empty archives, `TRAILER!!!`), and the size of its name (its
+  # terminator following it, if within the *data*), the magic number alone
+  # being short enough to match the data of other formats now and then
+  # (i.e. the timestamps of M2TS), hence checked after them.
   private def binary_cpio_type(data : Bytes) : String?
-    "application/x-cpio" if data[0, 2]?.in?(BINARY_CPIO_MAGIC_NUMBERS)
+    return unless header = data[0, 26]?
+
+    case header[0, 2]
+    when "\xC7\x71".to_slice then format = IO::ByteFormat::LittleEndian
+    when "\x71\xC7".to_slice then format = IO::ByteFormat::BigEndian
+    else                          return
+    end
+    mode = format.decode(UInt16, header[6, 2]).to_i
+    name_size = format.decode(UInt16, header[20, 2]).to_i
+    return unless name_size.in?(1..MAX_CPIO_NAME_SIZE)
+    return unless (mode & 0o170000).in?(CPIO_FILE_TYPES) || (mode == 0 && match?(data, "TRAILER!!!\0".to_slice, 26))
+
+    "application/x-cpio" unless data[26 + name_size - 1]?.try(&.!= 0)
   end
 end

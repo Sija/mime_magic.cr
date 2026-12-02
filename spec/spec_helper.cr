@@ -77,6 +77,18 @@ module Samples
     end
   end
 
+  # Returns the header (26 bytes long) of the leading member of the cpio
+  # archive of the (old) binary format, followed by its *name* (and its
+  # terminator), in the given byte *format*, of the given *mode*.
+  def binary_cpio_header(name : String, *, mode : Int32 = 0o100644, format : IO::ByteFormat = IO::ByteFormat::LittleEndian) : Bytes
+    io = IO::Memory.new
+    {0o070707, 0, 0, mode, 0, 0, 1, 0, 0, 0, name.bytesize + 1, 0, 0}.each do |value|
+      io.write_bytes(value.to_u16, format)
+    end
+    io << name << '\0'
+    io.to_slice
+  end
+
   # Returns the *count* MPEG transport stream packets of the given size (188,
   # or 192 with the leading timestamp), led by the sync byte (`0x47`), and
   # carrying the payload only (the adaptation field control being `0b01`).

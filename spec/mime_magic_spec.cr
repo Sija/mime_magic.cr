@@ -385,7 +385,7 @@ describe MimeMagic do
         "MSCF\0\0\0\0\x10\x20"                                    => "application/vnd.ms-cab-compressed",
         "ISc(\x01\0\0\x04"                                        => "application/x-installshield",
         "070701000A0B0C"                                          => "application/x-cpio",
-        Bytes[0xC7, 0x71, 0x00, 0x00]                             => "application/x-cpio",
+        Samples.binary_cpio_header("hello.txt")                   => "application/x-cpio",
         "Cr24\x03\0\0\0"                                          => "application/x-chrome-extension",
         "PAR2\0PKT"                                               => "application/x-par2",
         "WARC/1.0\r\n"                                            => "application/warc",
@@ -638,16 +638,20 @@ describe MimeMagic do
       # mistyped signature isn't mirrored by its sample
       module_header = "Song".to_slice + Bytes.new(1076)
       it_tells({
-        "  0\r\nSECTION\r\n  2\r\nHEADER\r\n"                                  => "image/vnd.dxf",
-        "0\nSECTION\n2\nHEADER\n"                                              => "image/vnd.dxf",
-        "0\r\nSECTION\r\n2\r\nHEADER\r\n"                                      => "image/vnd.dxf",
-        Bytes[0x5A, 0x57, 0x53, 0x0D, 0x10, 0x00, 0x00, 0x00]                  => "application/vnd.adobe.flash.movie",
-        Bytes[0xFF, 0xF3, 0x90, 0x64]                                          => "audio/mpeg",
-        Bytes[0xFF, 0xF2, 0x90, 0x64]                                          => "audio/mpeg",
-        Bytes[0xFF, 0xE2, 0x50, 0x00]                                          => "audio/mpeg",
-        "070707000000000000"                                                   => "application/x-cpio",
-        "070702000000000000"                                                   => "application/x-cpio",
-        Bytes[0x71, 0xC7, 0x00, 0x00, 0x00, 0x00]                              => "application/x-cpio",
+        "  0\r\nSECTION\r\n  2\r\nHEADER\r\n"                                      => "image/vnd.dxf",
+        "0\nSECTION\n2\nHEADER\n"                                                  => "image/vnd.dxf",
+        "0\r\nSECTION\r\n2\r\nHEADER\r\n"                                          => "image/vnd.dxf",
+        Bytes[0x5A, 0x57, 0x53, 0x0D, 0x10, 0x00, 0x00, 0x00]                      => "application/vnd.adobe.flash.movie",
+        Bytes[0xFF, 0xF3, 0x90, 0x64]                                              => "audio/mpeg",
+        Bytes[0xFF, 0xF2, 0x90, 0x64]                                              => "audio/mpeg",
+        Bytes[0xFF, 0xE2, 0x50, 0x00]                                              => "audio/mpeg",
+        "070707000000000000"                                                       => "application/x-cpio",
+        "070702000000000000"                                                       => "application/x-cpio",
+        Samples.binary_cpio_header("hello.txt", format: IO::ByteFormat::BigEndian) => "application/x-cpio",
+        Samples.binary_cpio_header("TRAILER!!!", mode: 0)                          => "application/x-cpio",
+        # ...unlike the ones of no file type, or of the name not terminated
+        Samples.binary_cpio_header("hello.txt", mode: 0o644)                   => nil,
+        Samples.binary_cpio_header("hello.txt").tap { |data| data[-1] = 0x41 } => nil,
         "WARC/1.1\r\nWARC-Type: warcinfo\r\n"                                  => "application/warc",
         Bytes[0x4B, 0x44, 0x4D, 0x56, 0x02, 0x00, 0x00, 0x00]                  => "application/x-vmdk-disk",
         Bytes[0x4B, 0x44, 0x4D, 0x56, 0x03, 0x00, 0x00, 0x00]                  => "application/x-vmdk-disk",
@@ -1049,6 +1053,14 @@ describe MimeMagic do
         mz            => "application/vnd.microsoft.portable-executable",
         mz[0, 0x1000] => nil,
         m2ts          => "video/mp2t",
+        # ...left untold, when cut short of its 3 packets
+        m2ts[0, 16]  => nil,
+        m2ts[0, 192] => nil,
+        # The fill bytes preceding the markers of JPEG-LS, leading and following
+        # the SPIFF header
+        Bytes[0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xF7, 0x00, 0x0B] => "image/jls",
+        spiff[0, 36] + Bytes[0xFF, 0xFF] + spiff[36..]        => "image/jls",
+        Bytes[0xFF, 0xD8, 0xFF, 0xFF, 0xFF]                   => "image/jpeg",
         # The `ftyp` box of the 64-bit size (`largesize`), the brand following it
         "\0\0\0\x01ftyp\0\0\0\0\0\0\0\x20avif\0\0\0\0mif1avif" => "image/avif",
         # PKCS #12 of the short-form lengths (of an empty AuthenticatedSafe)

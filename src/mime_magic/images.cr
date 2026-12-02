@@ -54,23 +54,27 @@ module MimeMagic
   private MAX_JPEG_LEADING_SEGMENTS = 16
 
   # Returns the mime type of JPEG, and JPEG-LS, told by the start of image
-  # marker followed by another marker (`0xC0` to `0xFF`, the latter being of
-  # the fill bytes preceding one): the start of frame one of JPEG-LS (SOF55),
+  # marker followed by another marker (`0xC0` to `0xFE`, following the fill
+  # bytes, `0xFF`, if any): the start of frame one of JPEG-LS (SOF55),
   # following the application (i.e. SPIFF) and comment segments, if any,
   # found within the *data*.
   private def jpeg_type(data : Bytes) : String?
     return unless match?(data, "\xFF\xD8\xFF".to_slice)
-    return "image/jpeg" unless marker = data[3]?
-    return unless marker >= 0xC0
 
     offset = 2
-    MAX_JPEG_LEADING_SEGMENTS.times do
+    MAX_JPEG_LEADING_SEGMENTS.times do |index|
+      # Skipping the fill bytes preceding the marker
+      while data[offset + 1]? == 0xFF
+        offset += 1
+      end
+      break unless marker = data[offset + 1]?
+      return if index.zero? && marker < 0xC0
       return "image/jls" if marker == 0xF7
       break unless marker.in?(0xE0..0xEF) || marker == 0xFE
       break unless length = uint16_be(data, offset + 2)
 
       offset += 2 + length
-      break unless data[offset]? == 0xFF && (marker = data[offset + 1]?)
+      break unless data[offset]? == 0xFF
     end
     "image/jpeg"
   end
