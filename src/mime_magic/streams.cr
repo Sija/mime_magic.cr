@@ -100,6 +100,15 @@ module MimeMagic
   # and without the CRC.
   private MPEG_AUDIO_FRAME_HEADERS = Bytes[0xFB, 0xFA, 0xF3, 0xF2, 0xFD, 0xFC, 0xF5, 0xF4, 0xE3, 0xE2]
 
+  # Second bytes of the MPEG-1/2 Layer I (MP1) frame headers, following the
+  # sync (`0xFF`), but for the MPEG-1 ones with the CRC (`0xFE`), being the
+  # byte order mark of UTF-16.
+  private MPEG_LAYER1_FRAME_HEADERS = Bytes[0xFF, 0xF7, 0xF6]
+
+  # Bitrates (in kbps) of MPEG-2 Layer I, by their index in the frame header
+  # (the MPEG-1 ones being the multiples of 32).
+  private MPEG2_LAYER1_BITRATES = {0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256}
+
   # Second bytes of the ADTS frame headers of AAC, following the sync (`0xFF`):
   # MPEG-4 and MPEG-2 alike, with and without the CRC.
   private ADTS_FRAME_HEADERS = Bytes[0xF1, 0xF0, 0xF9, 0xF8]
@@ -116,13 +125,16 @@ module MimeMagic
   private MPEG2_SAMPLING_RATES  = {22050, 24000, 16000}
   private MPEG25_SAMPLING_RATES = {11025, 12000, 8000}
 
-  # Returns the mime type of MP3 (and MP2), and AAC (in the ADTS stream), told
-  # by the frame sync, and their frame header (see `mpeg_audio_frame?` and
+  # Returns the mime type of MP3 (as well as MP2 and MP1), and AAC (in the ADTS stream), told
+  # by the frame sync, and their frame header (see `mpeg_audio_frame?`,
+  # `mpeg_layer1_frame?` and
   # `adts_frame?`), the ID3v2 tagged ones being told by `id3_type`.
   private def mpeg_audio_type(data : Bytes) : String?
     return unless data[0]? == 0xFF && (header = data[1]?)
 
-    if header.in?(MPEG_AUDIO_FRAME_HEADERS)
+    if header.in?(MPEG_LAYER1_FRAME_HEADERS)
+      "audio/mpeg" if mpeg_layer1_frame?(data, header)
+    elsif header.in?(MPEG_AUDIO_FRAME_HEADERS)
       "audio/mpeg" if mpeg_audio_frame?(data, header)
     elsif header.in?(ADTS_FRAME_HEADERS)
       "audio/aac" if adts_frame?(data)
@@ -141,6 +153,36 @@ module MimeMagic
     return true unless following = data[mpeg_audio_frame_size(header, byte), 2]?
 
     following[0] == 0xFF && following[1] | 0x01 == header | 0x01
+  end
+
+  # Whether the MPEG audio Layer I frame leading the *data* is valid, see
+  # `mpeg_audio_frame?`. The 2 frames following it (of the same sampling rate,
+  # the bitrate might change) need to be found, as its header alone is common
+  # in the binary data.
+  private def mpeg_layer1_frame?(data : Bytes, header : UInt8) : Bool
+    offset = 0
+    3.times do
+      return false unless frame = data[offset, 3]?
+      return false unless frame[0] == 0xFF && frame[1] == header && frame[2] & 0x0C == data[2] & 0x0C
+      return false unless size = mpeg_layer1_frame_size(header, frame[2])
+
+      offset += size
+    end
+    true
+  end
+
+  # Returns the size of the MPEG audio Layer I frame of the given *header*
+  # bytes, see `mpeg_audio_frame_size`, or `nil` if its bitrate or sampling
+  # rate is invalid.
+  private def mpeg_layer1_frame_size(header : UInt8, byte : UInt8) : Int32?
+    index, rate = byte >> 4, (byte >> 2) & 0x03
+    return if index.in?(0x0, 0xF) || rate == 0x03
+
+    mpeg1 = header == 0xFF
+    bitrate = mpeg1 ? index.to_i * 32 : MPEG2_LAYER1_BITRATES[index]
+    sampling_rate = (mpeg1 ? MPEG1_SAMPLING_RATES : MPEG2_SAMPLING_RATES)[rate]
+    # Of 384 samples, in the slots of 4 bytes
+    (12_000 * bitrate // sampling_rate + ((byte >> 1) & 0x01)) * 4
   end
 
   # Returns the size of the MPEG audio frame of the given *header* bytes (the

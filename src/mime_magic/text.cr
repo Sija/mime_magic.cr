@@ -35,6 +35,9 @@ module MimeMagic
     {"[playlist]", "audio/x-scpls"},
     # SubStation Alpha (and the Advanced one) subtitles
     {"[Script Info]", "text/x-ssa"},
+    # Windows registry exports, of Windows 95/NT 4.0, and 2000 onward
+    {"REGEDIT4", "text/x-ms-regedit"},
+    {"Windows Registry Editor Version 5.00", "text/x-ms-regedit"},
     # VMware virtual disks (VMDK), by their (text) descriptor
     {"# Disk DescriptorFile", "application/x-vmdk-disk"},
   }
@@ -93,6 +96,31 @@ module MimeMagic
     TEXT_LEADING_LINES.find_value do |(magic, type)|
       type if line.size == magic.bytesize && match_ignoring_case?(line, magic.to_slice)
     end
+  end
+
+  # Returns the mime type of the STL models (the ASCII ones, the binary ones
+  # lacking a magic number), told by their leading line (`solid`, and the
+  # name, if any), followed by the first facet (or the end of the empty
+  # solid), unlike the text (i.e. `solid state`).
+  private def stl_type(data : Bytes) : String?
+    return unless match_ignoring_case?(data, "solid".to_slice)
+    return unless data[5]?.try(&.unsafe_chr.ascii_whitespace?)
+
+    each_line(data) do |line, index|
+      next if index == 0
+      line = strip_leading_whitespace(line)
+      next if line.empty?
+
+      facet = keyword?(line, "facet".to_slice) &&
+              keyword?(strip_leading_whitespace(line + "facet".bytesize), "normal".to_slice)
+      return ("model/stl" if facet || keyword?(line, "endsolid".to_slice))
+    end
+  end
+
+  # Whether the *line* starts with the given *keyword* (ignoring its case) as
+  # a whole, followed by whitespace, if anything.
+  private def keyword?(line : Bytes, keyword : Bytes) : Bool
+    match_ignoring_case?(line, keyword) && line[keyword.size]?.try(&.unsafe_chr.ascii_whitespace?) != false
   end
 
   # Returns the mime type of the WebVTT subtitles, starting with `WEBVTT`,

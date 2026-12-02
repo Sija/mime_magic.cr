@@ -1,3 +1,4 @@
+require "compress/deflate"
 require "./mime_magic/*"
 
 # Tells the mime type of the files by the leading bytes of their data (aka
@@ -44,6 +45,8 @@ module MimeMagic
     # Before the magic numbers, sharing its leading bytes with CUR
     ->lotus123_type(Bytes),
     ->jpeg_type(Bytes),
+    # Before the magic numbers, sharing its leading bytes with TIFF
+    ->raw_tiff_type(Bytes),
     ->magic_number_type(Bytes),
     # After the magic numbers, being told by 2 bytes (and the following ones)
     ->mpeg_audio_type(Bytes),
@@ -69,6 +72,12 @@ module MimeMagic
     ->lha_type(Bytes),
     ->git_pack_type(Bytes),
     ->bplist_type(Bytes),
+    ->asar_type(Bytes),
+    ->flif_type(Bytes),
+    ->mie_type(Bytes),
+    ->outlook_type(Bytes),
+    ->registry_hive_type(Bytes),
+    ->shapefile_type(Bytes),
     ->arj_type(Bytes),
     ->icon_type(Bytes),
     ->id3_type(Bytes),
@@ -92,6 +101,7 @@ module MimeMagic
     ->mpeg_ts_type(Bytes),
     # Before the text formats, being led by ASCII characters
     ->orc_type(Bytes),
+    ->encrypted_parquet_type(Bytes),
     ->lzma_type(Bytes),
     # After the structured formats, being told by 2 bytes only
     ->binary_cpio_type(Bytes),
@@ -99,6 +109,7 @@ module MimeMagic
     ->utf16_markup_type(Bytes),
     ->shebang_type(Bytes),
     ->leading_line_type(Bytes),
+    ->stl_type(Bytes),
     ->webvtt_type(Bytes),
     ->subrip_type(Bytes),
     ->mbox_type(Bytes),

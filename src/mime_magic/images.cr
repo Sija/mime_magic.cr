@@ -2,6 +2,61 @@ module MimeMagic
   # Versions of the PCX images (0 and 2 to 5, the 1st one being unused).
   private PCX_VERSIONS = {0, 2, 3, 4, 5}
 
+  # Makers of the cameras writing the TIFF-based raw images, and their mime
+  # types, see `raw_tiff_type`.
+  private RAW_TIFF_MAKERS = {
+    {"NIKON".to_slice, "image/x-nikon-nef"},
+    {"SONY".to_slice, "image/x-sony-arw"},
+  }
+
+  # Returns the mime type of the TIFF-based camera raws, told by the tags of
+  # their first directory: `DNGVersion` of DNG, and the maker (`Make`) of NEF
+  # and ARW, the image it describes being the thumbnail (per `NewSubfileType`),
+  # unlike the one of the TIFF images exported from them. The directory needs
+  # to lie within the *data* as a whole to tell the latter, as DNG (converted
+  # from them) has these tags too. Told as TIFF otherwise.
+  private def raw_tiff_type(data : Bytes) : String?
+    case data[0, 4]?
+    when "II*\0".to_slice then raw_tiff_type(data, IO::ByteFormat::LittleEndian)
+    when "MM\0*".to_slice then raw_tiff_type(data, IO::ByteFormat::BigEndian)
+    end
+  end
+
+  # :ditto:
+  private def raw_tiff_type(data : Bytes, format) : String?
+    return unless (bytes = data[4, 4]?) && (offset = format.decode(UInt32, bytes)) <= data.size - 2
+
+    offset = offset.to_i
+    thumbnail = false
+    maker = nil
+
+    format.decode(UInt16, data[offset, 2]).times do |index|
+      # Each being the tag, the type, the number of the values, and the value
+      # (or its offset)
+      return unless entry = data[offset + 2 + index.to_i * 12, 12]?
+
+      case format.decode(UInt16, entry)
+      when   254 then thumbnail = format.decode(UInt32, entry + 8).bit(0) == 1
+      when   271 then maker = format.decode(UInt32, entry + 8)
+      when 50706 then return "image/x-adobe-dng"
+      end
+    end
+    return unless thumbnail && maker && maker < data.size
+
+    RAW_TIFF_MAKERS.each do |(name, type)|
+      return type if match?(data, name, maker.to_i)
+    end
+  end
+
+  # Returns the mime type of FLIF, told by its magic number, followed by the
+  # format (the interlacing and animation, along with the number of the
+  # channels) and the bytes per channel (`0` to `2`), unlike the text.
+  private def flif_type(data : Bytes) : String?
+    return unless match?(data, "FLIF".to_slice) && (format = data[4]?)
+
+    "image/flif" if (format >> 4).in?(3..6) && (format & 0x0F).in?(1, 3, 4) && data[5]?.try(&.in?('0'.ord..'2'.ord))
+  end
+
   # Returns the mime type of the SGI images, told by their magic number
   # (`0x01DA`), storage (0 for verbatim, 1 for RLE), the bytes per channel
   # (1 or 2), the number of the dimensions (1 to 3), and the size of the

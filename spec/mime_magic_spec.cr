@@ -77,8 +77,168 @@ describe MimeMagic do
         "FUJIFILMCCD-RAW 0201"    => "image/x-fuji-raf",
         "\0MRM\0\0\x01\x00"       => "image/x-minolta-mrw",
         "FOVb\0\0\x02\0"          => "image/x-x3f",
-        # The TIFF-based ones other than CR2 (i.e. NEF) are told as TIFF
+        # The TIFF-based ones other than CR2 (i.e. NEF) are told as TIFF, when
+        # cut short of their tags
         "II*\0\x08\0\0\0" => "image/tiff",
+      })
+    end
+
+    it "tells the TIFF-based camera raws by the tags" do
+      big_endian = IO::ByteFormat::BigEndian
+      nef = Samples.tiff({254 => 1}, "NIKON CORPORATION")
+      it_tells({
+        nef => "image/x-nikon-nef",
+        Samples.tiff({254 => 1}, "NIKON CORPORATION", big_endian) => "image/x-nikon-nef",
+        Samples.tiff({254 => 1}, "SONY") => "image/x-sony-arw",
+        Samples.tiff({254 => 0, 50706 => 0x0401}, "Leica") => "image/x-adobe-dng",
+        # Converted from NEF
+        Samples.tiff({254 => 1, 50706 => 0x0401}, "NIKON", big_endian) => "image/x-adobe-dng",
+        # Exported from NEF, and of another maker
+        Samples.tiff({254 => 0}, "NIKON CORPORATION") => "image/tiff",
+        Samples.tiff({254 => 1}, "PENTAX") => "image/tiff",
+        # Cut short of the maker, and within the directory
+        nef[0, 38] => "image/tiff",
+        nef[0, 24] => "image/tiff",
+        "II*\0\xFF\xFF\xFF\xFF\0\0" => "image/tiff",
+      })
+    end
+
+    it "tells the Office Open XML documents by the content type of the main part" do
+      ooxml = "application/vnd.openxmlformats-officedocument"
+      {
+        "#{ooxml}.wordprocessingml.document.main+xml"                      => "#{ooxml}.wordprocessingml.document",
+        "#{ooxml}.wordprocessingml.template.main+xml"                      => "#{ooxml}.wordprocessingml.template",
+        "#{ooxml}.spreadsheetml.template.main+xml"                         => "#{ooxml}.spreadsheetml.template",
+        "#{ooxml}.presentationml.template.main+xml"                        => "#{ooxml}.presentationml.template",
+        "#{ooxml}.presentationml.slideshow.main+xml"                       => "#{ooxml}.presentationml.slideshow",
+        "application/vnd.ms-word.document.macroEnabled.main+xml"           => "application/vnd.ms-word.document.macroEnabled.12",
+        "application/vnd.ms-word.template.macroEnabledTemplate.main+xml"   => "application/vnd.ms-word.template.macroEnabled.12",
+        "application/vnd.ms-excel.sheet.macroEnabled.main+xml"             => "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "application/vnd.ms-excel.template.macroEnabled.main+xml"          => "application/vnd.ms-excel.template.macroEnabled.12",
+        "application/vnd.ms-excel.sheet.binary.macroEnabled.main"          => "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+        "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml" => "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "application/vnd.ms-powerpoint.template.macroEnabled.main+xml"     => "application/vnd.ms-powerpoint.template.macroEnabled.12",
+        "application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml"    => "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+        "application/vnd.ms-visio.template.main+xml"                       => "application/vnd.ms-visio.template.main+xml",
+        "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"           => "model/3mf",
+      }.each do |content_type, type|
+        xml = Samples.content_types(content_type)
+        it_tells({
+          Samples.zip_entry("[Content_Types].xml", xml)          => type,
+          Samples.deflated_zip_entry("[Content_Types].xml", xml) => type,
+        })
+      end
+
+      # Of the single quotes, the whitespace around, and another case
+      docm = "application/vnd.ms-word.document.macroEnabled"
+      it_tells({
+        Samples.zip_entry("[Content_Types].xml", "<Override ContentType='#{docm}.main+xml'/>")           => "#{docm}.12",
+        Samples.zip_entry("[Content_Types].xml", %(<Override ContentType = "#{docm}.main+xml"/>))        => "#{docm}.12",
+        Samples.zip_entry("[Content_Types].xml", %(<Override ContentType="#{docm.downcase}.main+xml"/>)) => "#{docm}.12",
+        # Cut short within the attribute
+        Samples.zip_entry("[Content_Types].xml", "<Override ContentType") + Samples.zip_entry("word/a.xml")   => "#{ooxml}.wordprocessingml.document",
+        Samples.zip_entry("[Content_Types].xml", "<Override ContentType= ") + Samples.zip_entry("word/a.xml") => "#{ooxml}.wordprocessingml.document",
+      })
+
+      # The leading content types looked into only, rather than all of them
+      it_tells({
+        Samples.zip_entry("[Content_Types].xml") +
+        Samples.zip_entry("[Content_Types].xml", Samples.content_types("#{docm}.main+xml")) +
+        Samples.zip_entry("word/a.xml") => "#{ooxml}.wordprocessingml.document",
+      })
+
+      # The (malformed) content types not telling, the directory does
+      it_tells({
+        Samples.deflated_zip_entry("[Content_Types].xml", "").tap(&.[]=(-1, 0xFF)) + Samples.zip_entry("word/a.xml").to_slice => "#{ooxml}.wordprocessingml.document",
+        Samples.zip_entry("[Content_Types].xml", %(<Types ContentType="a)) + Samples.zip_entry("xl/a.xml")                    => "#{ooxml}.spreadsheetml.sheet",
+      })
+
+      # Cut short within the deflated data, past the main part
+      random = Random.new(42)
+      xml = Samples.content_types("application/vnd.ms-word.document.macroEnabled.main+xml") + random.hex(8192)
+      docm = Samples.deflated_zip_entry("[Content_Types].xml", xml)
+      MimeMagic.from_data?(docm[0, 4096]).should eq "application/vnd.ms-word.document.macroEnabled.12"
+    end
+
+    it "tells the iWork documents by the root object" do
+      pages = "\0\x2F\x43\0\x8D\x9D\x02\x28\x0A\x08\x01\x12\x06\x08\x90\x4E\x12\0\0"
+      # The literal of the size told by the byte following its tag
+      keynote = "\0\x4E\x1B\0\xD3\x5E\xF0\x0A\x08\x08\x01\x12\x04\x08\x01\x12\0\x12\x03"
+      numbers = "\0\x94\x23\0\xD2\x7B\x28\x08\x08\x01\x12\x04\x08\x01\x12\0\x0A\x03"
+      it_tells({
+        Samples.zip_entry("Index/Document.iwa", pages)                                          => "application/vnd.apple.pages",
+        Samples.zip_entry("Index/Document.iwa", keynote)                                        => "application/vnd.apple.keynote",
+        Samples.zip_entry("Data/a.jpg", "a") + Samples.zip_entry("Index/Document.iwa", numbers) => "application/vnd.apple.numbers",
+        # Cut short, and of another object
+        Samples.zip_entry("Index/Document.iwa", numbers)[0, 60]    => "application/zip",
+        Samples.zip_entry("Index/Document.iwa", numbers[0, 16])    => "application/zip",
+        Samples.zip_entry("Index/Document.iwa", "Hello, World!\n") => "application/zip",
+        Samples.zip_entry("Index/Document.iwa")                    => "application/zip",
+      })
+    end
+
+    it "tells the mime type of the formats named by file-type" do
+      shapefile = "\0\0\x27\x0A#{"\0" * 20}\0\0\0\x40\xE8\x03\0\0#{"\0" * 68}"
+      mp1_frame = Bytes[0xFF, 0xFF, 0x18, 0xC4] + Bytes.new(44)
+      mpeg2_frame = Bytes[0xFF, 0xF7, 0x44, 0xC4] + Bytes.new(124)
+      it_tells({
+        "FLIFC1\x90\x5B"                                                  => "image/flif",
+        "\xFF\xFE\xFF\x0E".to_slice + "SketchUp Model".encode("UTF-16LE") => "application/vnd.sketchup.skp",
+        "\0\0\0\x18ftypM4A\0\0\0\0\x003gp5isom"                           => "audio/mp4",
+        "Creative Voice File\x1A\x1A\0\x0A\x01"                           => "audio/x-voc",
+        mp1_frame + mp1_frame + mp1_frame                                 => "audio/mpeg",
+        # ...of the bitrate changing between the frames
+        Bytes[0xFF, 0xFF, 0x44, 0] + Bytes.new(124) + Bytes[0xFF, 0xFF, 0x54, 0] + Bytes.new(156) + Bytes[0xFF, 0xFF, 0x44, 0] => "audio/mpeg",
+        # ...the last one being of the invalid bitrate
+        Bytes[0xFF, 0xFF, 0x44, 0] + Bytes.new(124) + Bytes[0xFF, 0xFF, 0x54, 0] + Bytes.new(156) + Bytes[0xFF, 0xFF, 0xF4, 0] => nil,
+        # ...of MPEG-2 (64 kbps at 24 kHz), and of MPEG-1 (384 kbps at 44.1 kHz),
+        # the leading frame being padded
+        mpeg2_frame + mpeg2_frame + mpeg2_frame                                                                                => "audio/mpeg",
+        Bytes[0xFF, 0xFF, 0xC2, 0] + Bytes.new(416) + Bytes[0xFF, 0xFF, 0xC0, 0] + Bytes.new(412) + Bytes[0xFF, 0xFF, 0xC2, 0] => "audio/mpeg",
+        "\x06\x06\xED\xF5\xD8\x1D\x46\xE5\xBD\x31\xEF\xE7\xFE\x74\xB7\x1DDOCUMENT"                                             => "application/x-indesign",
+        "!BDN\xA1\x5D\x31\x30SM\x17\0"                                                                                         => "application/vnd.ms-outlook",
+        "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER]"                                                                                  => "text/x-ms-regedit",
+        "Windows Registry Editor Version 5.00\r\n"                                                                             => "text/x-ms-regedit",
+        "\xFF\xFE".to_slice + "Windows Registry Editor Version 5.00\r\n".encode("UTF-16LE")                                    => "text/x-ms-regedit",
+        "regf\x01\0\0\0\x01#{"\0" * 11}\x01\0\0\0"                                                                             => "application/x-ms-registry-hive",
+        "$FL2@(#) SPSS DATA FILE"                                                                                              => "application/x-spss-sav",
+        "$FL3@(#) SPSS DATA FILE"                                                                                              => "application/x-spss-sav",
+        "\xFF\xFF\0\0\x07\0\0\0\x04\0\0\0\x01\0\x01\0"                                                                         => "application/x-jmp-data",
+        "\0\0\xFF\xFF\0\0\0\x07\0\0\0\x04\0\x01\0\x01"                                                                         => "application/x-jmp-data",
+        "Kaydara FBX Binary  \0\x1A\0"                                                                                         => "application/x-fbx",
+        "DRACO\x02\x02\x01"                                                                                                    => "application/x-draco",
+        "solid SQUARE\n  facet normal 0.0 0.0 1.0\n"                                                                           => "model/stl",
+        "solid\nendsolid\n"                                                                                                    => "model/stl",
+        "solid x\nendsolid x\n"                                                                                                => "model/stl",
+        "PARE\x2C\0\0\0"                                                                                                       => "application/vnd.apache.parquet",
+        "~\x10\x04\xFE0MIE\0\0\0\0"                                                                                            => "application/x-mie",
+        "~\x18\x04\xFE0MIE\0\0\0\0"                                                                                            => "application/x-mie",
+        "book\0\0\0\0mark\0\0\0\0"                                                                                             => "application/x-apple-alias",
+        "\x04\0\0\0\x18\0\0\0\x14\0\0\0\x0C\0\0\0{\"files\":{}}"                                                               => "application/x-asar",
+        "\0asm\x0D\0\x01\0"                                                                                                    => "application/wasm",
+        Samples.zip_entry("META-INF/mozilla.rsa")                                                                              => "application/x-xpinstall",
+        "#{shapefile}\0\0\0\x01"                                                                                               => "application/vnd.shp",
+        "#{shapefile}\0\0\0\x32"                                                                                               => "application/vnd.shx",
+        # Of the records numbered from 0
+        "#{shapefile}\0\0\0\0"              => "application/vnd.shp",
+        "solid x\n\tfacet  normal 0 0 1\n"  => "model/stl",
+        "\0\0\0\x18ftypM4V\0\0\0\0\x003gp5" => "video/mp4",
+        # Cut short of the first record
+        shapefile => nil,
+        # The text, and the binary data alike
+        "FLIF is an image format"                      => nil,
+        "DRACO is a library"                           => nil,
+        "solid state\nof matter\n"                     => nil,
+        "solid state\nfacetnormal is not a facet\n"    => nil,
+        "solid state\nfacet normality\n"               => nil,
+        "solid state\nendsolidify\n"                   => nil,
+        "PARENT directory"                             => nil,
+        "PARE\bEN\bNT\bT DIRECTORY\n"                  => nil,
+        "regfile = open(path, mode)  # the registry\n" => nil,
+        "REGEDIT4 is a header\n"                       => nil,
+        "!BDN and so on"                               => nil,
+        mp1_frame + mp1_frame                          => nil,
+        Bytes.new(256, 0xFF_u8)                        => nil,
       })
     end
 
@@ -929,6 +1089,9 @@ describe MimeMagic do
         "", "PK\x03\x04", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", "\x1A\x45\xDF\xA3", "OggS\0", "\x89PNG\r\n\x1A\n",
         "\0\0\0\x18ftypmif1", "ID3\x04\0", "MZ", "\x7FELF", "\xCA\xFE\xBA\xBE", "<?xml", "<", "#!", "BM",
         "\0\0\x01\0", "\x50\x2A\x4D\x18", "\x04\x22\x4D\x18", "RIFF", "\0\0\0\x0CjP  \r\n\x87\n", "0\x82", "1\n",
+        "II*\0\x08\0\0\0", "MM\0*\0\0\0\x08", "\xFF\xFF", "\xFF\xF7", "\x04\0\0\0", "solid \n",
+        Samples.zip_entry("Index/Document.iwa"), Samples.zip_entry("Index/Document.iwa", compressed_size: 512),
+        String.new(Samples.deflated_zip_entry("[Content_Types].xml", "")[0, 49]),
       ]
       prefixes.each do |prefix|
         200.times do

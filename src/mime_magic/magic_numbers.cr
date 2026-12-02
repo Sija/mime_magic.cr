@@ -11,8 +11,8 @@ module MimeMagic
     {"GIF87a".to_slice, "image/gif"},
     {"GIF89a".to_slice, "image/gif"},
     # Camera raw formats, the TIFF-based ones (i.e. CR2) checked before
-    # the TIFF itself. Others (i.e. NEF, ARW, PEF or DNG) can't be told
-    # apart from TIFF by the leading bytes, hence are told as such.
+    # the TIFF itself. Others are either told by their tags (NEF, ARW and
+    # DNG, see `raw_tiff_type`), or as TIFF (i.e. PEF).
     {"II*\0\x10\0\0\0CR".to_slice, "image/x-canon-cr2"},
     {"II\x1A\0\0\0HEAPCCDR".to_slice, "image/x-canon-crw"},
     {"IIRO".to_slice, "image/x-olympus-orf"},
@@ -32,6 +32,8 @@ module MimeMagic
     {"8BPS".to_slice, "image/vnd.adobe.photoshop"},
     {"qoif".to_slice, "image/qoi"},
     {"BPG\xFB".to_slice, "image/bpg"},
+    # SketchUp models, by their leading (UTF-16) string
+    {Bytes[0xFF, 0xFE, 0xFF, 0x0E] + "SketchUp Model".encode("UTF-16LE"), "application/vnd.sketchup.skp"},
     # Formats of the visual effects and cinema workflows (i.e. OpenEXR,
     # DPX in either byte order, Cineon and Radiance HDR)
     {Bytes[0x76, 0x2F, 0x31, 0x01], "image/x-exr"},
@@ -127,6 +129,7 @@ module MimeMagic
     {"MPCK".to_slice, "audio/x-musepack"},
     {"MP+".to_slice, "audio/x-musepack"},
     {".ra\xFD".to_slice, "audio/vnd.rn-realaudio"},
+    {"Creative Voice File\x1A".to_slice, "audio/x-voc"},
     # Tracker modules: FastTracker 2 and Impulse Tracker (the Scream Tracker 3
     # and Protracker ones being told by their offset magic numbers)
     {"Extended Module: ".to_slice, "audio/x-xm"},
@@ -198,6 +201,8 @@ module MimeMagic
     # TNEF (i.e. `winmail.dat`), by its signature (`0x223E9F78`)
     {"\x78\x9F\x3E\x22".to_slice, "application/vnd.ms-tnef"},
     {"ITOLITLS".to_slice, "application/x-ms-reader"},
+    # Adobe InDesign documents (and libraries), by the GUID of their master page
+    {Bytes[0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5, 0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D], "application/x-indesign"},
     {"ITSF\x03\0\0\0\x60\0\0\0".to_slice, "application/vnd.ms-htmlhelp"},
     # OS/2 help, as INF and HLP
     {"HSP\x01\x9B\0".to_slice, "application/x-os2-inf"},
@@ -223,7 +228,22 @@ module MimeMagic
     {"\x000\0 \0H\0E\0A\0D".to_slice, "text/vnd.familysearch.gedcom"},
     {"0\0 \0H\0E\0A\0D\0".to_slice, "text/vnd.familysearch.gedcom"},
 
+    # Windows registry exports (5.00) encoded as UTF-16, the other ones being
+    # told by their leading line
+    {Bytes[0xFF, 0xFE] + "Windows Registry Editor Version 5.00\r\n".encode("UTF-16LE"), "text/x-ms-regedit"},
+
     # -- Data, models and the like
+    # SPSS system files (the ZLIB compressed ones too)
+    {"$FL2@(#)".to_slice, "application/x-spss-sav"},
+    {"$FL3@(#)".to_slice, "application/x-spss-sav"},
+    # JMP data tables, in either byte order
+    {Bytes[0xFF, 0xFF, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00], "application/x-jmp-data"},
+    {Bytes[0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01, 0x00, 0x01], "application/x-jmp-data"},
+    # Autodesk FBX (the binary one), and Draco compressed geometry, of the
+    # major versions 1 and 2
+    {"Kaydara FBX Binary  \0".to_slice, "application/x-fbx"},
+    {"DRACO\x01".to_slice, "application/x-draco"},
+    {"DRACO\x02".to_slice, "application/x-draco"},
     # HDF5, and the classic NetCDF (the 64-bit offset one too, the NetCDF-4
     # ones being HDF5)
     {"\x89HDF\r\n\x1A\n".to_slice, "application/x-hdf5"},
@@ -261,10 +281,15 @@ module MimeMagic
 
     # -- Executables and the like
     {Bytes[0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00], "application/wasm"},
+    # ...the pre-release ones (of the version 13), and the components
+    {Bytes[0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x00, 0x00], "application/wasm"},
+    {Bytes[0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00], "application/wasm"},
     # LLVM bitcode, bare and wrapped
     {"BC\xC0\xDE".to_slice, "application/x-llvm"},
     {Bytes[0xDE, 0xC0, 0x17, 0x0B], "application/x-llvm"},
     {Bytes[0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00], "application/x-ms-shortcut"},
+    # macOS aliases (being bookmarks)
+    {"book\0\0\0\0mark\0\0\0\0".to_slice, "application/x-apple-alias"},
     # NES ROMs (iNES), and the ones of the Wii U Virtual Console
     {"NES\x1A".to_slice, "application/x-nes-rom"},
     {"NES\0".to_slice, "application/x-nes-rom"},

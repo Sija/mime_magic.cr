@@ -20,6 +20,42 @@ module Samples
     end
   end
 
+  # Returns the ZIP local file header of the entry of the given *name*,
+  # followed by its deflated *content*.
+  def deflated_zip_entry(name : String, content : String) : Bytes
+    io = IO::Memory.new
+    Compress::Deflate::Writer.open(io, &.print(content))
+    entry = zip_entry(name, String.new(io.to_slice)).to_slice.dup
+    # Its compression method
+    entry[8] = 8
+    entry
+  end
+
+  # Returns the `[Content_Types].xml` of the Office Open XML document with
+  # the main part of the given content *type*.
+  def content_types(type : String) : String
+    %(<?xml version="1.0"?><Types><Default Extension="xml" ContentType="application/xml"/>) +
+      %(<Override PartName="/main.xml" ContentType="#{type}"/></Types>)
+  end
+
+  # Returns the TIFF image of the given (`LONG`) *tags*, followed by the
+  # *maker* (its `Make` tag), in the given byte *format*.
+  def tiff(tags : Hash(Int32, Int32), maker : String, format : IO::ByteFormat = IO::ByteFormat::LittleEndian) : Bytes
+    tags = tags.merge({271 => 8 + 2 + (tags.size + 1) * 12 + 4}).to_a.sort!
+    io = IO::Memory.new
+    io << (format == IO::ByteFormat::LittleEndian ? "II*\0" : "MM\0*")
+    io.write_bytes(8_u32, format)
+    io.write_bytes(tags.size.to_u16, format)
+    tags.each do |(tag, value)|
+      io.write_bytes(tag.to_u16, format)
+      io.write_bytes(4_u16, format)
+      io.write_bytes(1_u32, format)
+      io.write_bytes(value.to_u32, format)
+    end
+    io << "\0\0\0\0" << maker << '\0'
+    io.to_slice
+  end
+
   # Returns the ZIP data descriptor of the streamed entry, the content of
   # which is *size* bytes long, with or without the *signature*, and the
   # sizes 8 bytes long, if *zip64*.

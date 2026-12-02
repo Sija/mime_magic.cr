@@ -225,6 +225,52 @@ module MimeMagic
     "application/x-orc" if data[3, Math.min(data.size, 64) - 3]?.try(&.any? { |byte| control_byte?(byte) })
   end
 
+  # Returns the mime type of the Parquet files with the encrypted footer (the
+  # other ones being told by their magic number), told by their leading
+  # `PARE`, followed by the (binary) data, containing a NUL byte within the
+  # first 64 bytes, unlike the text (i.e. `PARENT`).
+  private def encrypted_parquet_type(data : Bytes) : String?
+    "application/vnd.apache.parquet" if match?(data, "PARE".to_slice) && data[0, Math.min(data.size, 64)].includes?(0)
+  end
+
+  # Returns the mime type of the MIE files, told by their leading group
+  # (`0MIE`), following the sync byte, the format (of either byte order), the
+  # size of the tag name, and of the data.
+  private def mie_type(data : Bytes) : String?
+    "application/x-mie" if data[0]? == 0x7E && data[1]?.in?(0x10, 0x18) && data[2]? == 4 && match?(data, "0MIE".to_slice, 4)
+  end
+
+  # Returns the mime type of the Outlook data files (i.e. PST and OST), told
+  # by their magic number and the client one (following the checksum).
+  private def outlook_type(data : Bytes) : String?
+    return unless match?(data, "!BDN".to_slice)
+
+    "application/vnd.ms-outlook" if data[8, 2]?.in?("SM".to_slice, "SO".to_slice, "AB".to_slice)
+  end
+
+  # Returns the mime type of the Windows registry hives, told by their magic
+  # number and the major version (1), at the offset 20.
+  private def registry_hive_type(data : Bytes) : String?
+    "application/x-ms-registry-hive" if match?(data, "regf".to_slice) && uint32_le(data, 20) == 1
+  end
+
+  # Leading bytes of the ESRI shapefiles: their code (9994), followed by the
+  # 5 unused fields.
+  private SHAPEFILE_MAGIC = Bytes[0x00, 0x00, 0x27, 0x0A] + Bytes.new(20)
+
+  # Returns the mime type of the ESRI shapefiles, told by their code and
+  # version (1000), and of their indexes, sharing the header, told apart by
+  # the first record following it: the offset of the one in the shapefile (50
+  # words), rather than its number (1, or 0 by some of the writers), unless
+  # empty (being 50 words long).
+  private def shapefile_type(data : Bytes) : String?
+    return unless match?(data, SHAPEFILE_MAGIC) && uint32_le(data, 28) == 1000
+    return "application/vnd.shp" if uint32_be(data, 24) == 50
+    return unless record = uint32_be(data, 100)
+
+    record == 50 ? "application/vnd.shx" : "application/vnd.shp"
+  end
+
   # Whether the *byte* is an ASCII control character (other than whitespace).
   private def control_byte?(byte : UInt8) : Bool
     (byte < 0x20 || byte == 0x7F) && !byte.unsafe_chr.ascii_whitespace?

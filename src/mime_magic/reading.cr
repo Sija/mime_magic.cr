@@ -96,4 +96,31 @@ module MimeMagic
   private def uint32_be(data : Bytes, offset : Int32) : UInt32?
     (bytes = data[offset, 4]?) && IO::ByteFormat::BigEndian.decode(UInt32, bytes)
   end
+
+  # Returns the variable-length integer (of up to 4 bytes) at the *offset* of
+  # the *data*, and the offset following it, or `nil` if it's cut short, or
+  # longer.
+  private def varint(data : Bytes, offset : Int32) : {Int32, Int32}?
+    value = 0
+    4.times do |index|
+      return unless byte = data[offset + index]?
+
+      value |= (byte & 0x7F).to_i << (7 * index)
+      return {value, offset + index + 1} if byte < 0x80
+    end
+  end
+
+  # Returns up to *limit* leading bytes of the deflated *data* uncompressed,
+  # as many as there are before it's cut short (or malformed).
+  private def inflate(data : Bytes, limit : Int32) : Bytes
+    content = IO::Memory.new
+    begin
+      Compress::Deflate::Reader.open(IO::Memory.new(data)) do |reader|
+        IO.copy(reader, content, limit)
+      end
+    rescue Compress::Deflate::Error
+      # Keeping the bytes uncompressed so far
+    end
+    content.to_slice
+  end
 end
