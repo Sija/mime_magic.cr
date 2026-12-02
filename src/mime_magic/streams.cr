@@ -156,18 +156,17 @@ module MimeMagic
   end
 
   # Whether the MPEG audio Layer I frame leading the *data* is valid, see
-  # `mpeg_audio_frame?`. The 2 frames following it (of the same bitrate and
-  # sampling rate, but for the padding) need to be found, as its header alone
-  # is common in the binary data.
+  # `mpeg_audio_frame?`. The 2 frames following it (of the same sampling rate,
+  # the bitrate might change) need to be found, as its header alone is common
+  # in the binary data.
   private def mpeg_layer1_frame?(data : Bytes, header : UInt8) : Bool
     offset = 0
-    2.times do
-      return false unless byte = data[offset + 2]?
-      return false unless size = mpeg_layer1_frame_size(header, byte)
+    3.times do
+      return false unless frame = data[offset, 3]?
+      return false unless frame[0] == 0xFF && frame[1] == header && frame[2] & 0x0C == data[2] & 0x0C
+      return false unless size = mpeg_layer1_frame_size(header, frame[2])
 
       offset += size
-      return false unless following = data[offset, 3]?
-      return false unless following[0] == 0xFF && following[1] == header && following[2] & 0xFC == byte & 0xFC
     end
     true
   end

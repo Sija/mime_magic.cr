@@ -111,10 +111,16 @@ module MimeMagic
       line = strip_leading_whitespace(line)
       next if line.empty?
 
-      facet = match_ignoring_case?(line, "facet".to_slice) &&
-              match_ignoring_case?(strip_leading_whitespace(line + 5), "normal".to_slice)
-      return ("model/stl" if facet || match_ignoring_case?(line, "endsolid".to_slice))
+      facet = keyword?(line, "facet".to_slice) &&
+              keyword?(strip_leading_whitespace(line + "facet".bytesize), "normal".to_slice)
+      return ("model/stl" if facet || keyword?(line, "endsolid".to_slice))
     end
+  end
+
+  # Whether the *line* starts with the given *keyword* (ignoring its case) as
+  # a whole, followed by whitespace, if anything.
+  private def keyword?(line : Bytes, keyword : Bytes) : Bool
+    match_ignoring_case?(line, keyword) && line[keyword.size]?.try(&.unsafe_chr.ascii_whitespace?) != false
   end
 
   # Returns the mime type of the WebVTT subtitles, starting with `WEBVTT`,

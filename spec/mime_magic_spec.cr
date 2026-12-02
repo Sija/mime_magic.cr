@@ -187,6 +187,10 @@ describe MimeMagic do
         "\0\0\0\x18ftypM4A\0\0\0\0\x003gp5isom"                           => "audio/mp4",
         "Creative Voice File\x1A\x1A\0\x0A\x01"                           => "audio/x-voc",
         mp1_frame + mp1_frame + mp1_frame                                 => "audio/mpeg",
+        # ...of the bitrate changing between the frames
+        Bytes[0xFF, 0xFF, 0x44, 0] + Bytes.new(124) + Bytes[0xFF, 0xFF, 0x54, 0] + Bytes.new(156) + Bytes[0xFF, 0xFF, 0x44, 0] => "audio/mpeg",
+        # ...the last one being of the invalid bitrate
+        Bytes[0xFF, 0xFF, 0x44, 0] + Bytes.new(124) + Bytes[0xFF, 0xFF, 0x54, 0] + Bytes.new(156) + Bytes[0xFF, 0xFF, 0xF4, 0] => nil,
         # ...of MPEG-2 (64 kbps at 24 kHz), and of MPEG-1 (384 kbps at 44.1 kHz),
         # the leading frame being padded
         mpeg2_frame + mpeg2_frame + mpeg2_frame                                                                                => "audio/mpeg",
@@ -205,6 +209,7 @@ describe MimeMagic do
         "DRACO\x02\x02\x01"                                                                                                    => "application/x-draco",
         "solid SQUARE\n  facet normal 0.0 0.0 1.0\n"                                                                           => "model/stl",
         "solid\nendsolid\n"                                                                                                    => "model/stl",
+        "solid x\nendsolid x\n"                                                                                                => "model/stl",
         "PARE\x2C\0\0\0"                                                                                                       => "application/vnd.apache.parquet",
         "~\x10\x04\xFE0MIE\0\0\0\0"                                                                                            => "application/x-mie",
         "~\x18\x04\xFE0MIE\0\0\0\0"                                                                                            => "application/x-mie",
@@ -224,6 +229,9 @@ describe MimeMagic do
         "FLIF is an image format"                      => nil,
         "DRACO is a library"                           => nil,
         "solid state\nof matter\n"                     => nil,
+        "solid state\nfacetnormal is not a facet\n"    => nil,
+        "solid state\nfacet normality\n"               => nil,
+        "solid state\nendsolidify\n"                   => nil,
         "PARENT directory"                             => nil,
         "PARE\bEN\bNT\bT DIRECTORY\n"                  => nil,
         "regfile = open(path, mode)  # the registry\n" => nil,
