@@ -60,6 +60,7 @@ The more generic ones include the 5 FLAC files led by an ID3 tag longer than the
 ## Reliability
 
 - **No false detections on text:** starting at each of ~2 million lines of real text files (word lists, man pages, source code and docs), none is told as a binary format, the magic numbers found within the text (i.e. `MZ` of `MZ is ...`, or `ustar` of `mustard`) being checked along with the rest of the header.
+- **Few false detections in binary data:** starting at ~575,000 random offsets within real binary files (media, images, libraries, fonts, databases and archives), the signatures matching there now and then are checked along with the rest of their header (i.e. MP3 by the frame following the leading one), the shortest ones (the frame syncs of MP3 and AAC) still matching the audio samples rarely, at ~0.01% of the offsets.
 - **Never raises:** whatever the data, `.from_data?` returns a mime type or `nil` (fuzzed with ~2 million truncated and mutated headers of real files).
 - **Checked on real files:** besides the specs (exercising each of the signatures), on ~8,100 files of the system, documents and media, the test files of libmagic, and the ones written by the tools of the formats (i.e. `xz`, `msgfmt`, `luac`, `erlc`, `tshark` or Python's `zipfile`).
 
