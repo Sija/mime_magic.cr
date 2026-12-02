@@ -90,7 +90,13 @@
     Overview
   </h2>
 
-  <p><span class="flag orange">TODO</span>  Write documentation for <code><a href="MimeMagic.html">MimeMagic</a></code></p>
+  <p>Tells the mime type of the files by the leading bytes of their data (aka
+magic numbers): the media files (i.e. the photos and videos taken by the
+cameras, including the raw ones), as well as the archives, documents,
+fonts, executables and alike.</p>
+<pre><code class="language-crystal"><span class="k">require</span> <span class="s">&quot;mime_magic&quot;</span>
+
+<span class="t">MimeMagic</span>.from_data?(<span class="t">Bytes</span>[<span class="n">0xFF</span>, <span class="n">0xD8</span>, <span class="n">0xFF</span>, <span class="n">0xE0</span>]) <span class="c"># =&gt; &quot;image/jpeg&quot;</span></code></pre>
 
 
 
@@ -99,6 +105,20 @@
 
 
 
+
+  <h2>
+    <a id="extended-modules" class="anchor" href="#extended-modules">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Extended Modules
+  </h2>
+  <ul class="other-types-list">
+    
+      <li class="other-type"><a href="MimeMagic.html">MimeMagic</a></li>
+    
+  </ul>
 
 
 
@@ -117,14 +137,98 @@
   </h2>
   
     
-      <a href="https://github.com/Sija/mime_magic.cr/blob/23a39fb/src/mime_magic.cr#L4" target="_blank">
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic.cr#L13" target="_blank">
         mime_magic.cr
       </a>
     
     <br/>
   
     
-      <a href="https://github.com/Sija/mime_magic.cr/blob/23a39fb/src/mime_magic/version.cr#L1" target="_blank">
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/archives.cr#L1" target="_blank">
+        mime_magic/archives.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/containers.cr#L1" target="_blank">
+        mime_magic/containers.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/documents.cr#L1" target="_blank">
+        mime_magic/documents.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/executables.cr#L1" target="_blank">
+        mime_magic/executables.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/images.cr#L1" target="_blank">
+        mime_magic/images.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/iso_bmff.cr#L1" target="_blank">
+        mime_magic/iso_bmff.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/magic_numbers.cr#L1" target="_blank">
+        mime_magic/magic_numbers.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/markup.cr#L1" target="_blank">
+        mime_magic/markup.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/ole.cr#L1" target="_blank">
+        mime_magic/ole.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/reading.cr#L1" target="_blank">
+        mime_magic/reading.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/streams.cr#L1" target="_blank">
+        mime_magic/streams.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/text.cr#L1" target="_blank">
+        mime_magic/text.cr
+      </a>
+    
+    <br/>
+  
+    
+      <a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic/version.cr#L1" target="_blank">
         mime_magic/version.cr
       </a>
     
@@ -144,6 +248,27 @@
     </h2>
   
   <dl>
+    
+      <dt class="entry-const" id="HEADER_BYTESIZE">
+        <strong>HEADER_BYTESIZE</strong> = <code><span class="n">4096</span></code>
+      </dt>
+      
+      <dd class="entry-const-doc">
+        <p>The number of the leading bytes <code><a href="MimeMagic.html#from_data%3F%28data%3ABytes%29%3AString%7CNil-instance-method">.from_data?</a></code> reads from an <code>IO</code> by
+default, telling the mime type of the most of the files.</p>
+      </dd>
+      
+    
+      <dt class="entry-const" id="MIN_HEADER_BYTESIZE">
+        <strong>MIN_HEADER_BYTESIZE</strong> = <code><span class="n">16</span></code>
+      </dt>
+      
+      <dd class="entry-const-doc">
+        <p>The least number of the leading bytes <code><a href="MimeMagic.html#from_data%3F%28data%3ABytes%29%3AString%7CNil-instance-method">.from_data?</a></code> can be asked to read
+from an <code>IO</code>, telling the mime type of the files by their magic numbers,
+but not by the structures following them (i.e. the entries of ZIP).</p>
+      </dd>
+      
     
       <dt class="entry-const" id="VERSION">
         <strong>VERSION</strong> = <code><span class="o">{{</span> (<span class="s">`shards version \&quot;/home/runner/work/mime_magic.cr/mime_magic.cr/src/mime_magic\&quot;`</span>).chomp.stringify }}</code>
@@ -165,6 +290,32 @@
   
 
   
+  <h2>
+    <a id="instance-method-summary" class="anchor" href="#instance-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#from_data%3F%28data%3ABytes%29%3AString%7CNil-instance-method" class="signature"><strong>#from_data?</strong>(data : Bytes) : String | Nil</a>
+        
+          <div class="summary"><p>Returns the mime type of the file formats (i.e.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#from_data%3F%28io%3AIO%2Climit%3AInt32%3DHEADER_BYTESIZE%29%3AString%7CNil-instance-method" class="signature"><strong>#from_data?</strong>(io : IO, limit : Int32 = <span class="t">HEADER_BYTESIZE</span>) : String | Nil</a>
+        
+          <div class="summary"><p>Returns the mime type of the file formats, told by up to <em>limit</em> of the leading bytes read from the given <em>io</em> (at least <code><a href="MimeMagic.html#MIN_HEADER_BYTESIZE">MIN_HEADER_BYTESIZE</a></code>), or <code>nil</code> if it can't be told.</p></div>
+        
+      </li>
+    
+  </ul>
+
 
 
   <div class="methods-inherited">
@@ -178,6 +329,77 @@
   
 
   
+  <h2>
+    <a id="instance-method-detail" class="anchor" href="#instance-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="from_data?(data:Bytes):String|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>from_data?</strong>(data : Bytes) : String | Nil
+
+        <a class="method-permalink" href="#from_data%3F%28data%3ABytes%29%3AString%7CNil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Returns the mime type of the file formats (i.e. the images, camera raws,
+videos and audio, as well as the archives, documents or executables),
+told by the leading bytes of their <em>data</em>, or <code>nil</code> if it can't be told.</p>
+<p>The more of the data is given, the more accurate it is: the magic numbers
+tell the most of the formats within the first 16 bytes, while telling
+the others takes the structures following them (i.e. the entries of ZIP
+telling OOXML or APK apart, the directory of the OLE compound files, the
+root element of XML), lying anywhere within the data. The work it takes
+grows with the data given only as far as these structures go.</p>
+<pre><code class="language-crystal"><span class="t">MimeMagic</span>.from_data?(<span class="t">Bytes</span>[<span class="n">0xFF</span>, <span class="n">0xD8</span>, <span class="n">0xFF</span>, <span class="n">0xE0</span>]) <span class="c"># =&gt; &quot;image/jpeg&quot;</span>
+<span class="t">MimeMagic</span>.from_data?(<span class="s">&quot;P6\n640 480\n255\n&quot;</span>.to_slice) <span class="c"># =&gt; &quot;image/x-portable-pixmap&quot;</span></code></pre>
+<p><span class="flag purple">NOTE</span>  It's a best guess, since the shorter magic numbers (i.e. <code>MZ</code>
+of the executables) might match the data of other formats now and then.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic.cr#L132" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="from_data?(io:IO,limit:Int32=HEADER_BYTESIZE):String|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>from_data?</strong>(io : IO, limit : Int32 = <span class="t">HEADER_BYTESIZE</span>) : String | Nil
+
+        <a class="method-permalink" href="#from_data%3F%28io%3AIO%2Climit%3AInt32%3DHEADER_BYTESIZE%29%3AString%7CNil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Returns the mime type of the file formats, told by up to <em>limit</em> of the
+leading bytes read from the given <em>io</em> (at least <code><a href="MimeMagic.html#MIN_HEADER_BYTESIZE">MIN_HEADER_BYTESIZE</a></code>),
+or <code>nil</code> if it can't be told. See <code><a href="MimeMagic.html#from_data%3F%28data%3ABytes%29%3AString%7CNil-instance-method">.from_data?(data : Bytes)</a></code>.</p>
+<pre><code class="language-crystal"><span class="t">File</span>.open(<span class="s">&quot;IMG_0001.CR2&quot;</span>) <span class="k">do</span> <span class="o">|</span>file<span class="o">|</span>
+  <span class="t">MimeMagic</span>.from_data?(file) <span class="c"># =&gt; &quot;image/x-canon-cr2&quot;</span>
+<span class="k">end</span></code></pre>
+<p><span class="flag purple">NOTE</span>  Reads (and so consumes) up to <em>limit</em> bytes from the <em>io</em>, which
+needs to be rewound afterwards, if it's to be read from the start again.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/Sija/mime_magic.cr/blob/56b9dd1/src/mime_magic.cr#L153" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
 
 
 </div>
