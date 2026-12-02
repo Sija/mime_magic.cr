@@ -1,4 +1,4 @@
-# mime_magic
+# mime_magic [![CI](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml) [![Releases](https://img.shields.io/github/release/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/releases) [![License](https://img.shields.io/github/license/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/blob/master/LICENSE)
 
 Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~300 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
 
