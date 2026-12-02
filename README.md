@@ -121,7 +121,7 @@ crystal spec
 And lint the code with (once installed by `shards install`):
 
 ```console
-bin/ameba
+./lib/ameba/bin/ameba.cr
 ```
 
 ## Contributing
