@@ -34,7 +34,11 @@ module MimeMagic
     return unless (offset = uint32_le(data, 0x3C)) && offset >= 0x40
 
     if offset <= data.size - 4
-      match?(data, "PE\0\0".to_slice, offset.to_i) ? "application/vnd.microsoft.portable-executable" : "application/x-dosexec"
+      if match?(data, "PE\0\0".to_slice, offset.to_i)
+        "application/vnd.microsoft.portable-executable"
+      else
+        "application/x-dosexec"
+      end
     elsif offset <= MAX_PE_HEADER_OFFSET
       "application/vnd.microsoft.portable-executable"
     end

@@ -43,8 +43,8 @@ module MimeMagic
     end
     return unless thumbnail && maker && maker < data.size
 
-    RAW_TIFF_MAKERS.each do |(name, type)|
-      return type if match?(data, name, maker.to_i)
+    RAW_TIFF_MAKERS.find_value do |(name, type)|
+      type if match?(data, name, maker.to_i)
     end
   end
 

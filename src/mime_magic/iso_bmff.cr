@@ -261,7 +261,9 @@ module MimeMagic
 
     # Its size not being 4 characters of the text (i.e. `\t}\n\t`, of the
     # C code calling `free`)
-    !data[0, 4].all? { |byte| byte.in?(0x20..0x7E) || byte.unsafe_chr.ascii_whitespace? }
+    !data[0, 4].all? do |byte|
+      byte.in?(0x20..0x7E) || byte.unsafe_chr.ascii_whitespace?
+    end
   end
 
   # Returns the mime type of the JPEG 2000 family formats (i.e. JPX or

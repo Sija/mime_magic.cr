@@ -60,7 +60,8 @@ module MimeMagic
       case entry.method
       when 0 then entry.data[0, Math.min(entry.data.size, MAX_OOXML_CONTENT_TYPES_SIZE)]
       when 8 then inflate(entry.data, MAX_OOXML_CONTENT_TYPES_SIZE)
-      else        return
+      else
+        return
       end
 
     offset = 0
@@ -95,8 +96,8 @@ module MimeMagic
   # Returns the mime type of the Office Open XML documents, told by the
   # *name* of the entry lying in the directory of their main part.
   private def ooxml_type(name : Bytes) : String?
-    OOXML_TYPES.each do |(directory, type)|
-      return type if match?(name, directory)
+    OOXML_TYPES.find_value do |(directory, type)|
+      type if match?(name, directory)
     end
   end
 

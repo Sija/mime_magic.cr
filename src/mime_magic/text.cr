@@ -75,8 +75,10 @@ module MimeMagic
     return unless match?(data, "#!".to_slice) && (line = first_line(data + 2)) && line.size < 256
 
     arguments = String.new(line).split
+
     # Not a path to look up, but text (which might contain a NUL byte)
     interpreter = arguments.shift?.try(&.rpartition('/').last)
+
     # i.e. `/usr/bin/env -S python3`, skipping the options and variables
     if interpreter == "env"
       interpreter = arguments.find do |argument|

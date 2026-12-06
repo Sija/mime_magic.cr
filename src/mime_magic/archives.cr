@@ -408,7 +408,8 @@ module MimeMagic
       case header[0, 2]
       when "\xC7\x71".to_slice then IO::ByteFormat::LittleEndian
       when "\x71\xC7".to_slice then IO::ByteFormat::BigEndian
-      else                          return
+      else
+        return
       end
     "application/x-cpio" if binary_cpio_member?(data, header, format)
   end

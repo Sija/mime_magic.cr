@@ -90,6 +90,7 @@ module MimeMagic
   private def ole_stream_type(directory : Bytes) : String?
     0.step(to: directory.size - OLE_DIRECTORY_ENTRY_SIZE, by: OLE_DIRECTORY_ENTRY_SIZE) do |offset|
       entry = directory[offset, OLE_DIRECTORY_ENTRY_SIZE]
+
       # The name being NUL-terminated, told by its size in bytes
       next unless (name_size = uint16_le(entry, 64)) && name_size.in?(2..64)
 

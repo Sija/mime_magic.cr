@@ -132,11 +132,12 @@ module MimeMagic
   private def mpeg_audio_type(data : Bytes) : String?
     return unless data[0]? == 0xFF && (header = data[1]?)
 
-    if header.in?(MPEG_LAYER1_FRAME_HEADERS)
+    case header
+    when .in?(MPEG_LAYER1_FRAME_HEADERS)
       "audio/mpeg" if mpeg_layer1_frame?(data, header)
-    elsif header.in?(MPEG_AUDIO_FRAME_HEADERS)
+    when .in?(MPEG_AUDIO_FRAME_HEADERS)
       "audio/mpeg" if mpeg_audio_frame?(data, header)
-    elsif header.in?(ADTS_FRAME_HEADERS)
+    when .in?(ADTS_FRAME_HEADERS)
       "audio/aac" if adts_frame?(data)
     end
   end
@@ -181,6 +182,7 @@ module MimeMagic
     mpeg1 = header == 0xFF
     bitrate = mpeg1 ? index.to_i * 32 : MPEG2_LAYER1_BITRATES[index]
     sampling_rate = (mpeg1 ? MPEG1_SAMPLING_RATES : MPEG2_SAMPLING_RATES)[rate]
+
     # Of 384 samples, in the slots of 4 bytes
     (12_000 * bitrate // sampling_rate + ((byte >> 1) & 0x01)) * 4
   end
@@ -228,6 +230,7 @@ module MimeMagic
   private def max_adts_frame_size(third : UInt8, fourth : UInt8, seventh : UInt8) : Int32
     channels = ((third & 0x01).to_i << 2) | (fourth >> 6)
     channels = 8 if channels.in?(0, 7)
+
     9 + 768 * channels * ((seventh & 0x03) + 1)
   end
 end
