@@ -26,10 +26,6 @@ module MimeMagic
     "META-INF/mozilla.rsa".to_slice => "application/x-xpinstall",
   }
 
-  # Names of the leading entry of the Java archives (the manifest, or its
-  # directory), as written by the Java tools.
-  private JAR_LEADING_ENTRIES = {"META-INF/".to_slice, "META-INF/MANIFEST.MF".to_slice}
-
   # Returns the mime type of ZIP and the ZIP-based formats (i.e. OpenDocument,
   # Office Open XML, EPUB, JAR or APK), told by the entries found within the
   # *data*.
@@ -50,6 +46,8 @@ module MimeMagic
     executable_jar = false
     # Each looked into once, so that no more than two entries are uncompressed
     content_types_found = pass_found = false
+    # Told as such unless led by the entries of the documents or the Java archives
+    ios_app = false
 
     each_zip_entry(data) do |entry|
       name = entry.name
@@ -63,7 +61,7 @@ module MimeMagic
       if type = ZIP_ENTRY_TYPES[name]? || zip_entry_content_type(entry, content_types_found, pass_found)
         return type
       end
-      return "application/x-ios-app" if ios_app_entry?(name)
+      ios_app ||= ios_app_entry?(name)
       content_types_found ||= name == OOXML_CONTENT_TYPES_ENTRY
       pass_found ||= name == PASS_ENTRY
     end
@@ -72,7 +70,17 @@ module MimeMagic
     if office_type && (ooxml_leading_entry?(first_name) || ooxml_type(first_name))
       return office_type
     end
-    "application/java-archive" if executable_jar || first_name.in?(JAR_LEADING_ENTRIES)
+    java_or_ios_type(first_name, executable_jar, ios_app)
+  end
+
+  # Returns the mime type of the Java archives, told by the name of their
+  # leading entry (or being *executable_jar*), or of the iOS apps. The manifest
+  # leads the former only, unlike its directory, leading some of the latter too.
+  private def java_or_ios_type(first_name : Bytes, executable_jar : Bool, ios_app : Bool) : String?
+    return "application/java-archive" if executable_jar || first_name == "META-INF/MANIFEST.MF".to_slice
+    return "application/x-ios-app" if ios_app
+
+    "application/java-archive" if first_name == "META-INF/".to_slice
   end
 
   # Whether the given *name* of the ZIP entry is the one of the iOS apps (IPA),

@@ -1124,6 +1124,12 @@ describe MimeMagic do
         "(This file must be converted with BinHex 4.0)\r\n\r\n:"               => "application/mac-binhex40",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/App.app/")  => "application/x-ios-app",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/notes.txt") => "application/zip",
+        # Led by the metadata of the archive, unlike the documents and the Java archives
+        Samples.zip_entry("META-INF/") + Samples.zip_entry("Payload/App.app/a")                            => "application/x-ios-app",
+        Samples.zip_entry("META-INF/com.apple.ZipMetadata.plist") + Samples.zip_entry("Payload/App.app/a") => "application/x-ios-app",
+        Samples.zip_entry("META-INF/MANIFEST.MF") + Samples.zip_entry("Payload/App.app/a")                 => "application/java-archive",
+        Samples.zip_entry("META-INF/", extra: "\xFE\xCA\0\0") + Samples.zip_entry("Payload/App.app/a")     => "application/java-archive",
+        Samples.zip_entry("word/document.xml") + Samples.zip_entry("Payload/App.app/a")                    => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         # Documents, certificates and keys
         "ISO-10303-21;\nHEADER;"                       => "model/step",
         "#VRML V2.0 utf8\n"                            => "model/vrml",
@@ -1251,7 +1257,8 @@ describe MimeMagic do
         "diff --git x.c x.c\nindex 1234567..89abcde 100644\n--- x.c\n+++ x.c\n"     => "text/x-diff",
         "Index: x.c\n#{"=" * 67}\n--- x.c\t(revision 1)\n+++ x.c\t(working copy)\n" => "text/x-diff",
         # Of no hunks, i.e. a rename
-        "diff --git a/x.c b/y.c\nsimilarity index 100%\n" => "text/x-diff",
+        "diff --git a/x.c b/y.c\nsimilarity index 100%\n"                          => "text/x-diff",
+        %(diff --git "a/caf\\303\\251.txt" b/renamed.txt\nsimilarity index 100%\n) => "text/x-diff",
         # The text alike, and the file headers not following each other
         "--- \ntitle: Hello\n+++ \n"        => nil,
         "--- a.txt\n\n+++ b.txt\n"          => nil,
@@ -1269,9 +1276,11 @@ describe MimeMagic do
         # As written by Windows, led by the properties
         "[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,2\r\n[InternetShortcut]\r\n" => "application/x-mswinurl",
         # Of another leading section, or none
-        "[Other]\n[Unit]\n"              => nil,
-        "Hello\n[Unit]\n"                => nil,
-        "#{"# Comment\n" * 200}[Unit]\n" => nil,
+        "[Other]\n[Unit]\n" => nil,
+        "Hello\n[Unit]\n"   => nil,
+        # Up to 100 comments are skipped
+        "#{"# Comment\n" * 100}[Unit]\n" => "text/x-systemd-unit",
+        "#{"# Comment\n" * 101}[Unit]\n" => nil,
       })
     end
 
@@ -1282,6 +1291,8 @@ describe MimeMagic do
         # Of another leading command, or none
         "% Comment\n\\usepackage{a}\n\\documentclass{b}\n" => nil,
         "% Comment\nx = 1;\n"                              => nil,
+        "#{"% Comment\n" * 100}\\documentclass{a}\n"       => "text/x-tex",
+        "#{"% Comment\n" * 101}\\documentclass{a}\n"       => nil,
         "% Comment"                                        => nil,
       })
     end
@@ -1330,6 +1341,13 @@ describe MimeMagic do
         "ID;Price;Name\n1;20;Foo\n"     => nil,
         "ID;Price\n"                    => nil,
         "ID;Price;Name\nBolt;20;Foo\n"  => nil,
+        "ID;PWXL\nC;Y1;X1;K10\n"        => "application/x-sylk",
+        "ID;PWXL\nC;K10\n"              => "application/x-sylk",
+        "ID;PWXL\nF;P0;DG0G8;M255\n"    => "application/x-sylk",
+        # Of the names matching the records, but not their fields
+        "ID;Price;Name\nB;20;Foo\n" => nil,
+        "ID;Name\nB;Xylophone\n"    => nil,
+        "ID;Price\nF;20\n"          => nil,
       })
     end
 

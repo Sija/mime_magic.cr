@@ -82,6 +82,10 @@ module MimeMagic
   # header of the original file.
   private DIFF_PREFIXES = {"diff -", "Index: ", "--- "}.map(&.to_slice)
 
+  # Leading bytes of the Git diffs, the paths of the special characters being
+  # quoted (i.e. `"a/caf\303\251.txt"`).
+  private GIT_DIFF_PREFIXES = {"diff --git a/", %(diff --git "a/)}.map(&.to_slice)
+
   # The number of the lines of the diffs the file headers lie within.
   private DIFF_HEADER_LINES = 16
 
@@ -159,7 +163,8 @@ module MimeMagic
   # of the *markers*) and whitespace, or `nil` if there's more than
   # `MAX_LEADING_COMMENTS` of them, or the last one is cut short.
   private def skip_comments(data : Bytes, markers) : Bytes?
-    MAX_LEADING_COMMENTS.times do
+    # Once more, for the data following the last one allowed
+    (MAX_LEADING_COMMENTS + 1).times do
       data = strip_leading_whitespace(data)
       return data unless data[0]?.try(&.unsafe_chr.in?(markers))
       return unless terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
@@ -179,8 +184,7 @@ module MimeMagic
   end
 
   # Returns the mime type of the SYLK spreadsheets, told by their leading `ID`
-  # record, followed by one of the `SYLK_RECORDS`, unlike the CSV alike (i.e.
-  # `ID;Price`).
+  # record, followed by another one, unlike the CSV alike (i.e. `ID;Price`).
   private def sylk_type(data : Bytes) : String?
     data = skip_utf8_bom(data)
 
@@ -189,9 +193,23 @@ module MimeMagic
     each_line(data) do |line, index|
       next if index == 0
 
-      record = line[0, line.index(';'.ord.to_u8) || line.size]
-      return ("application/x-sylk" if record.in?(SYLK_RECORDS))
+      return ("application/x-sylk" if sylk_record?(line))
     end
+  end
+
+  # Whether the *line* is one of the `SYLK_RECORDS`, its leading field (if any)
+  # being led by its type, an uppercase letter: the coordinates (`X` or `Y`,
+  # and the number) of the bounds (`B`) and the cells (`C`), or the value (`K`)
+  # of the latter.
+  private def sylk_record?(line : Bytes) : Bool
+    separator = line.index(';'.ord.to_u8)
+    return false unless line[0, separator || line.size].in?(SYLK_RECORDS)
+    return true unless separator && (type = line[separator + 1]?)
+
+    return type.unsafe_chr.ascii_uppercase? unless line[0].in?('B'.ord, 'C'.ord)
+    return true if line[0] == 'C'.ord && type == 'K'.ord
+
+    type.in?('X'.ord, 'Y'.ord) && !!line[separator + 2]?.try(&.unsafe_chr.ascii_number?)
   end
 
   # Returns the mime type of the (unified) diffs, told by the headers of the
@@ -202,7 +220,7 @@ module MimeMagic
     data = skip_utf8_bom(data)
 
     return unless DIFF_PREFIXES.any? { |prefix| match?(data, prefix) }
-    return "text/x-diff" if match?(data, "diff --git a/".to_slice)
+    return "text/x-diff" if GIT_DIFF_PREFIXES.any? { |prefix| match?(data, prefix) }
 
     original = false
     each_line(data) do |line, index|
