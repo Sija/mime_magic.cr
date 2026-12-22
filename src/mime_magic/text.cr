@@ -204,8 +204,8 @@ module MimeMagic
   private def sylk_record?(line : Bytes) : Bool
     separator = line.index(';'.ord.to_u8)
     return false unless line[0, separator || line.size].in?(SYLK_RECORDS)
-    return true unless separator && (type = line[separator + 1]?)
-
+    return true unless separator
+    return false unless type = line[separator + 1]?
     return type.unsafe_chr.ascii_uppercase? unless line[0].in?('B'.ord, 'C'.ord)
     return true if line[0] == 'C'.ord && type == 'K'.ord
 

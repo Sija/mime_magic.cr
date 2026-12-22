@@ -1347,6 +1347,7 @@ describe MimeMagic do
         # Of the names matching the records, but not their fields
         "ID;Price;Name\nB;20;Foo\n" => nil,
         "ID;Name\nB;Xylophone\n"    => nil,
+        "ID;Price\nB;\n"            => nil,
         "ID;Price\nF;20\n"          => nil,
       })
     end
