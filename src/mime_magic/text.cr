@@ -75,8 +75,20 @@ module MimeMagic
   # Leading commands of the LaTeX documents.
   private TEX_COMMANDS = {"\\documentclass{", "\\documentclass["}.map(&.to_slice)
 
-  # Types of the SYLK records following the `ID` one.
-  private SYLK_RECORDS = {"B", "C", "E", "F", "NE", "NN", "NU", "O", "P", "W"}.map(&.to_slice)
+  # Format of the SYLK records following the `ID` one, by the fields leading
+  # them, so that the rows of CSV (i.e. `P;Paper`) aren't mistaken for them.
+  private SYLK_RECORD_REGEX = /\A(?:
+    B;[XY]\d |                                   # Bounds
+    C;(?:[XY]\d | K(?:[-+.\d"\#]|TRUE|FALSE)) |  # Cell, by its coordinates, or value
+    E\z |                                        # End
+    F;(?:[CMPRWXY]\d | [DF][A-Z$*%-]\d | S[BDILMRST]+\d*(?:;|\z) | [EGHKN](?:;|\z)) | # Format
+    NE;[EFS][^;]*;[EFS] |                        # External link
+    NN;N[^;]+;(?:[^;]+;)*E |                     # Name, and its expression
+    NU;[FL][^;]*;[FL] |                          # File name substitution
+    O;[A-Z]\d*(?:[;\x20]|\z) |                   # Options
+    P;(?:P(?:General|[^A-Za-z;]|[dmyhs]+[^A-Za-z;]) | [EF][^;]+;(?:[^;]+;)*M\d) | # Number format, or font
+    W;N\d                                        # Window
+  )/x
 
   # Leading bytes of the diffs: the command (or the file) they're of, or the
   # header of the original file.
@@ -184,7 +196,8 @@ module MimeMagic
   end
 
   # Returns the mime type of the SYLK spreadsheets, told by their leading `ID`
-  # record, followed by another one, unlike the CSV alike (i.e. `ID;Price`).
+  # record, followed by another one, unlike the CSV alike (i.e. `ID;Price`),
+  # see `SYLK_RECORD_REGEX`.
   private def sylk_type(data : Bytes) : String?
     data = skip_utf8_bom(data)
 
@@ -193,23 +206,8 @@ module MimeMagic
     each_line(data) do |line, index|
       next if index == 0
 
-      return ("application/x-sylk" if sylk_record?(line))
+      return ("application/x-sylk" if String.new(line).scrub.matches?(SYLK_RECORD_REGEX))
     end
-  end
-
-  # Whether the *line* is one of the `SYLK_RECORDS`, its leading field (if any)
-  # being led by its type, an uppercase letter: the coordinates (`X` or `Y`,
-  # and the number) of the bounds (`B`) and the cells (`C`), or the value (`K`)
-  # of the latter.
-  private def sylk_record?(line : Bytes) : Bool
-    separator = line.index(';'.ord.to_u8)
-    return false unless line[0, separator || line.size].in?(SYLK_RECORDS)
-    return true unless separator
-    return false unless type = line[separator + 1]?
-    return type.unsafe_chr.ascii_uppercase? unless line[0].in?('B'.ord, 'C'.ord)
-    return true if line[0] == 'C'.ord && type == 'K'.ord
-
-    type.in?('X'.ord, 'Y'.ord) && !!line[separator + 2]?.try(&.unsafe_chr.ascii_number?)
   end
 
   # Returns the mime type of the (unified) diffs, told by the headers of the

@@ -76,6 +76,7 @@ module MimeMagic
     ->bplist_type(Bytes),
     ->asar_type(Bytes),
     ->flif_type(Bytes),
+    ->farbfeld_type(Bytes),
     ->mie_type(Bytes),
     ->outlook_type(Bytes),
     ->registry_hive_type(Bytes),

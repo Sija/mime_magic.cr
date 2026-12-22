@@ -1100,6 +1100,8 @@ describe MimeMagic do
         "Xcur\x10\0\0\0\0\0\x01\0"                       => "image/x-xcursor",
         "\x13\xAB\xA1\x5C\x04\x04\x01"                   => "image/astc",
         "farbfeld\0\0\0\x10\0\0\0\x10"                   => "image/x-farbfeld",
+        "farbfeld is an image format."                   => nil,
+        "farbfeld\0\0\0\x10"                             => nil,
         "#FIG 3.2\nLandscape\n"                          => "image/x-xfig",
         # Audio
         "RIFF\x24\0\0\0sfbkLIST"             => "audio/soundfont",
@@ -1124,6 +1126,8 @@ describe MimeMagic do
         "(This file must be converted with BinHex 4.0)\r\n\r\n:"               => "application/mac-binhex40",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/App.app/")  => "application/x-ios-app",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/notes.txt") => "application/zip",
+        Samples.zip_entry("Payload/backup/Test.app/readme.txt")                => "application/zip",
+        Samples.zip_entry("Payload/.app/a")                                    => "application/zip",
         # Led by the metadata of the archive, unlike the documents and the Java archives
         Samples.zip_entry("META-INF/") + Samples.zip_entry("Payload/App.app/a")                            => "application/x-ios-app",
         Samples.zip_entry("META-INF/com.apple.ZipMetadata.plist") + Samples.zip_entry("Payload/App.app/a") => "application/x-ios-app",
@@ -1193,7 +1197,7 @@ describe MimeMagic do
         streamed + Samples.zip_data_descriptor(json.bytesize) + signature => "application/vnd.apple.pkpass",
         deflated                                                          => "application/vnd.apple.pkpass",
         # Cut short past the identifier, or before it
-        Samples.zip_entry("pass.json", json)[0, 80] => "application/vnd.apple.pkpass",
+        Samples.zip_entry("pass.json", json)[0, 95] => "application/vnd.apple.pkpass",
         Samples.zip_entry("pass.json", json)[0, 50] => "application/zip",
         # Unlike the other archives having such an entry, or a pass within a folder
         Samples.zip_entry("pass.json")                                                    => "application/zip",
@@ -1201,6 +1205,10 @@ describe MimeMagic do
         Samples.zip_entry("Example.pass/pass.json", json)                                 => "application/zip",
         # ...even if following the streamed one, the end of which isn't told
         streamed_other + Samples.zip_entry("Example.pass/pass.json", json) => "application/zip",
+        # The identifier being neither a key, nor the one of a pass
+        Samples.zip_entry("pass.json", %({"fields":["passTypeIdentifier"]}))                              => "application/zip",
+        Samples.zip_entry("pass.json", %({"passTypeIdentifier": "string"}))                               => "application/zip",
+        Samples.zip_entry("pass.json", %({"a": "passTypeIdentifier", "passTypeIdentifier"\n:\t"pass.a"})) => "application/vnd.apple.pkpass",
         # Neither hiding the formats told by the other entries, nor hidden by them
         other + content_types                                                                       => "#{docm}.12",
         other + Samples.zip_entry("classes.dex")                                                    => "application/vnd.android.package-archive",
@@ -1316,17 +1324,25 @@ describe MimeMagic do
 
     it "tells the text formats led by the UTF-8 byte order mark" do
       {
-        "[Event \"Rated game\"]\n"      => "application/vnd.chess-pgn",
-        "%YAML 1.2\n"                   => "application/yaml",
-        "-----BEGIN CERTIFICATE-----\n" => "application/pem-certificate-chain",
-        "ISO-10303-21;"                 => "model/step",
-        "diff --git a/x b/x\n"          => "text/x-diff",
-        "--- a.txt\n+++ b.txt\n"        => "text/x-diff",
-        "ID;PWXL\nE\n"                  => "application/x-sylk",
-        "@echo off\r\n"                 => "text/x-msdos-batch",
-        "[Unit]\n"                      => "text/x-systemd-unit",
-        "\\documentclass{article}"      => "text/x-tex",
-        "Hello"                         => nil,
+        "[Event \"Rated game\"]\n"                        => "application/vnd.chess-pgn",
+        "%YAML 1.2\n"                                     => "application/yaml",
+        "-----BEGIN CERTIFICATE-----\n"                   => "application/pem-certificate-chain",
+        "ISO-10303-21;"                                   => "model/step",
+        "diff --git a/x b/x\n"                            => "text/x-diff",
+        "--- a.txt\n+++ b.txt\n"                          => "text/x-diff",
+        "ID;PWXL\nE\n"                                    => "application/x-sylk",
+        "@echo off\r\n"                                   => "text/x-msdos-batch",
+        "[Unit]\n"                                        => "text/x-systemd-unit",
+        "\\documentclass{article}"                        => "text/x-tex",
+        "/* XPM */\n"                                     => "image/x-xpixmap",
+        "%!PS-Adobe-3.0\n"                                => "application/postscript",
+        "Hello"                                           => nil,
+        "%!PS-AdobeFont-1.0: Foo\n"                       => "application/x-font-type1",
+        "(This file must be converted with BinHex 4.0)\n" => "application/mac-binhex40",
+        # Unlike the binary ones
+        "GIF89a"           => nil,
+        "fLaC"             => nil,
+        "\xC5\xD0\xD3\xC6" => nil,
       }.each do |text, type|
         MimeMagic.from_data?("\uFEFF#{text}".to_slice).should eq type
       end
@@ -1345,10 +1361,29 @@ describe MimeMagic do
         "ID;PWXL\nC;K10\n"              => "application/x-sylk",
         "ID;PWXL\nF;P0;DG0G8;M255\n"    => "application/x-sylk",
         # Of the names matching the records, but not their fields
-        "ID;Price;Name\nB;20;Foo\n" => nil,
-        "ID;Name\nB;Xylophone\n"    => nil,
-        "ID;Price\nB;\n"            => nil,
-        "ID;Price\nF;20\n"          => nil,
+        "ID;Price;Name\nB;20;Foo\n"       => nil,
+        "ID;Name\nB;Xylophone\n"          => nil,
+        "ID;Price\nB;\n"                  => nil,
+        "ID;Product\nP;Paper\nQ;Quartz\n" => nil,
+        "ID;Product\nP;Eraser;Metal\n"    => nil,
+        "ID;Product\nP;Phd;1\n"           => nil,
+        "ID;Product\nb;x1\n"              => nil,
+        "ID;Product\nF;Foo\n"             => nil,
+        "ID;Product\nC;Kate\n"            => nil,
+        "ID;Product\nO;Other\n"           => nil,
+        "ID;Product\nNN;Nina\n"           => nil,
+        # The other records
+        "ID;PWXL\nP;Pdd/mm/yyyy\n"           => "application/x-sylk",
+        "ID;PWXL\nP;FArial;SB;M200\n"        => "application/x-sylk",
+        "ID;PWXL\nP;P#,##0.00\n"             => "application/x-sylk",
+        "ID;PWXL\nP;FArial CE \xEA;M200\n"   => "application/x-sylk",
+        "ID;PWXL\nF;DG0G8\n"                 => "application/x-sylk",
+        "ID;PWXL\nF;W1 1 10\n"               => "application/x-sylk",
+        "ID;PWXL\nF;SDM0;X1\n"               => "application/x-sylk",
+        "ID;PWXL\nO;L;D;V0;K47;G100 0.001\n" => "application/x-sylk",
+        "ID;PWXL\nC;K\"Hello\"\n"            => "application/x-sylk",
+        "ID;PWXL\nW;N1 1 10\n"               => "application/x-sylk",
+        "ID;Price\nF;20\n"                   => nil,
       })
     end
 

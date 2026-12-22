@@ -75,7 +75,6 @@ module MimeMagic
     {"#FIG 3.1".to_slice, "image/x-xfig"},
     {"#FIG 3.0".to_slice, "image/x-xfig"},
     {"#FIG 2.1".to_slice, "image/x-xfig"},
-    {"farbfeld".to_slice, "image/x-farbfeld"},
     # ASTC compressed textures
     {Bytes[0x13, 0xAB, 0xA1, 0x5C], "image/astc"},
     # AutoCAD DXF (the ASCII one), by its leading `SECTION` group
@@ -425,6 +424,28 @@ module MimeMagic
   # only the ones sharing it with the data are checked.
   private MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS.group_by { |(magic, _)| magic[0] }
 
+  # Mime types of the text formats among the `MAGIC_NUMBERS`, the ones which
+  # might follow the UTF-8 byte order mark.
+  private TEXT_MAGIC_TYPES = MAGIC_NUMBERS.map(&.last).select(&.starts_with?("text/")).to_set.concat({
+    "image/vnd.dxf", "image/x-xfig", "image/x-xpixmap",
+    "application/mac-binhex40",
+    "application/pem-certificate-chain", "application/x-pem-file",
+    "application/pkcs7-signature", "application/pgp-encrypted",
+    "application/pgp-keys", "application/pgp-signature",
+    "application/postscript", "application/rtf", "application/vnd.chess-pgn",
+    "application/vnd.cups-ppd", "application/x-font-bdf",
+    "application/x-font-type1",
+    "application/x-putty-private-key", "application/yaml",
+    "model/step", "model/vnd.usda", "model/vrml",
+  })
+
+  # The ones of the `MAGIC_NUMBERS_BY_FIRST_BYTE` of the text formats (see
+  # `TEXT_MAGIC_TYPES`), except for the ones of their binary variants, or
+  # encoded as UTF-16.
+  private TEXT_MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS
+    .select { |(magic, type)| type.in?(TEXT_MAGIC_TYPES) && magic.all?(&.in?(1_u8..0x7F_u8)) }
+    .group_by { |(magic, _)| magic[0] }
+
   # Magic numbers found at a fixed offset (past some other data), along with
   # their mime types.
   private OFFSET_MAGIC_NUMBERS = [
@@ -465,13 +486,17 @@ module MimeMagic
   ]
 
   # Returns the mime type of the formats told by their (fixed) magic
-  # numbers, see `MAGIC_NUMBERS`, following the UTF-8 byte order mark, if any
-  # (i.e. of the text ones, as saved by some of the Windows software).
+  # numbers, see `MAGIC_NUMBERS`. Only the ones of the text formats might
+  # follow the UTF-8 byte order mark (as saved by some of the Windows software).
   private def magic_number_type(data : Bytes) : String?
-    data = skip_utf8_bom(data)
+    magic_numbers = MAGIC_NUMBERS_BY_FIRST_BYTE
+    if match?(data, UTF8_BOM)
+      magic_numbers = TEXT_MAGIC_NUMBERS_BY_FIRST_BYTE
+      data += UTF8_BOM.size
+    end
 
     return unless first_byte = data[0]?
-    return unless candidates = MAGIC_NUMBERS_BY_FIRST_BYTE[first_byte]?
+    return unless candidates = magic_numbers[first_byte]?
 
     candidates.find_value do |(magic, type)|
       type if match?(data, magic)

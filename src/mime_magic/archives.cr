@@ -84,9 +84,14 @@ module MimeMagic
   end
 
   # Whether the given *name* of the ZIP entry is the one of the iOS apps (IPA),
-  # lying in the app bundle of their payload (i.e. `Payload/Example.app/`).
+  # lying in the app bundle directly within their payload (i.e.
+  # `Payload/Example.app/`).
   private def ios_app_entry?(name : Bytes) : Bool
-    match?(name, "Payload/".to_slice) && !!index_of(name, ".app/".to_slice)
+    return false unless match?(name, "Payload/".to_slice)
+
+    name += "Payload/".bytesize
+    size = name.index('/'.ord.to_u8)
+    !!size && size > ".app".bytesize && match?(name, ".app".to_slice, size - ".app".bytesize)
   end
 
   # Returns the mime type told by the content of the given *entry* of the
@@ -104,15 +109,26 @@ module MimeMagic
   # Name of the ZIP entry defining the Apple Wallet pass.
   private PASS_ENTRY = "pass.json".to_slice
 
+  # Key of the identifier of the Apple Wallet pass type.
+  private PASS_TYPE_KEY = %("passTypeIdentifier").to_slice
+
   # Returns the mime type of the Apple Wallet passes, told by the identifier
-  # of the pass type, required within their `pass.json` *entry* (as far as
+  # of the pass type (i.e. `"passTypeIdentifier": "pass.com.example"`, always
+  # led by `pass.`), required within their `pass.json` *entry* (as far as
   # it's found). The other entries required (`manifest.json` and `signature`)
   # aren't looked for, as they often lie past the leading bytes, following
   # the images.
   private def pass_type(entry : ZipEntry) : String?
     return unless json = zip_entry_text(entry)
 
-    "application/vnd.apple.pkpass" if index_of(json, %("passTypeIdentifier").to_slice)
+    offset = 0
+    while offset = index_of(json, PASS_TYPE_KEY, offset)
+      offset += PASS_TYPE_KEY.size
+      value = strip_leading_whitespace(json + offset)
+      next unless value[0]? == ':'.ord
+
+      return "application/vnd.apple.pkpass" if match?(strip_leading_whitespace(value + 1), %("pass.).to_slice)
+    end
   end
 
   # The size of the (uncompressed) content of the ZIP entries looked into, at
