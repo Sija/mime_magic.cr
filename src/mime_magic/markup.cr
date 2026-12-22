@@ -1,7 +1,7 @@
 module MimeMagic
   # Mime types of the XML formats, by the (local) name of their root element,
-  # along with the namespace it needs to declare, if any (for the generic
-  # names).
+  # along with the (leading part of the) namespace it needs to be of, if any
+  # (for the generic names).
   private XML_ROOT_TYPES = {
     "svg"                    => {"image/svg+xml", nil},
     "rss"                    => {"application/rss+xml", nil},
@@ -152,23 +152,65 @@ module MimeMagic
   # if needed), HTML (or XHTML, with its namespace), or the generic XML,
   # if *xml* is declared.
   private def root_element_type(tag : Bytes, xml : Bool) : String?
-    return unless name = element_name(tag + 1)
+    # Cut short, or not an ASCII one
+    return ("application/xml" if xml) unless name = element_name(tag + 1)
 
-    start_tag = tag[0, (tag.index('>'.ord.to_u8) || tag.size - 1) + 1]
+    attributes = tag + 1 + name.bytesize
     # i.e. the prefixed `<svg:svg>`
-    local_name = (colon = name.index(':')) && name[colon + 1..].presence || name
+    prefix, _, local_name = name.rpartition(':')
 
-    if (entry = XML_ROOT_TYPES[local_name]?) && (!(namespace = entry[1]) || index_of(start_tag, namespace.to_slice))
-      return entry[0]
+    if entry = XML_ROOT_TYPES[local_name]?
+      type, namespace = entry
+      return type if namespace.nil? || namespace?(attributes, prefix, namespace.to_slice)
     end
 
     html_name = local_name.downcase
     if html_name == "html"
-      return index_of(start_tag, XHTML_NAMESPACE) ? "application/xhtml+xml" : "text/html"
+      return namespace?(attributes, prefix, XHTML_NAMESPACE) ? "application/xhtml+xml" : "text/html"
     end
     return "application/xml" if xml
 
     "text/html" if html_name.in?(HTML_ELEMENTS)
+  end
+
+  # Whether the element is of the *namespace* (or one starting with it, i.e.
+  # followed by the version), as declared by its *attributes* for its *prefix*
+  # (`xmlns:prefix`), or as the default one (`xmlns`), if it's empty.
+  private def namespace?(attributes : Bytes, prefix : String, namespace : Bytes) : Bool
+    declaration = prefix.empty? ? "xmlns" : "xmlns:#{prefix}"
+
+    each_attribute(attributes) do |name, value|
+      return match?(value, namespace) if name == declaration.to_slice
+    end
+    false
+  end
+
+  # Yields the names and the values of the attributes (the ones having any) at
+  # the start of the *data*, up to the end of the tag. The value cut short is
+  # yielded as far as it's found.
+  private def each_attribute(data : Bytes, & : Bytes, Bytes ->) : Nil
+    loop do
+      data = strip_leading_whitespace(data)
+      size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte.in?('='.ord, '>'.ord, '/'.ord) }
+      return unless size && size > 0
+
+      name = data[0, size]
+      data = strip_leading_whitespace(data + size)
+      next unless data[0]? == '='.ord
+
+      data = strip_leading_whitespace(data + 1)
+      if (quote = data[0]?) && quote.in?('"'.ord, '\''.ord)
+        data += 1
+        size = data.index(quote) || data.size
+        yield name, data[0, size]
+        data += Math.min(size + 1, data.size)
+      else
+        # Unquoted, as allowed by HTML
+        size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte == '>'.ord } || data.size
+        yield name, data[0, size]
+        data += size
+      end
+    end
   end
 
   # The length of the element names `element_name` looks for, at most.

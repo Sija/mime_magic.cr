@@ -179,9 +179,9 @@ module MimeMagic
     (MAX_LEADING_COMMENTS + 1).times do
       data = strip_leading_whitespace(data)
       return data unless data[0]?.try(&.unsafe_chr.in?(markers))
-      return unless terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
+      return unless size = line_size(data)
 
-      data += terminator + 1
+      data += size + 1
     end
   end
 

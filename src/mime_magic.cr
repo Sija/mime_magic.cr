@@ -94,7 +94,7 @@ module MimeMagic
     ->python_bytecode_type(Bytes),
     ->frame_compression_type(Bytes),
     ->font_type(Bytes),
-    ->pkcs_type(Bytes),
+    ->der_type(Bytes),
     ->dwg_type(Bytes),
     ->wordperfect_type(Bytes),
     ->tzif_type(Bytes),

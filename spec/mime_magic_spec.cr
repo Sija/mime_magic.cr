@@ -1047,6 +1047,37 @@ describe MimeMagic do
       })
     end
 
+    it "tells the markup formats by the namespace of the root element" do
+      soap = "http://www.w3.org/2003/05/soap-envelope"
+      xhtml = "http://www.w3.org/1999/xhtml"
+      it_tells({
+        %(<Envelope xmlns="#{soap}"/>)                                => "application/soap+xml",
+        %(<s:Envelope xmlns="urn:other" xmlns:s="#{soap}"/>)          => "application/soap+xml",
+        %(<s:Envelope\n  xmlns:a = "urn:a"\n  xmlns:s = '#{soap}'\n>) => "application/soap+xml",
+        %(<Envelope title="a > b / c" xmlns="#{soap}">)               => "application/soap+xml",
+        %(<html hidden lang=en xmlns=#{xhtml}>)                       => "application/xhtml+xml",
+        %(<h:html xmlns:h="#{xhtml}">)                                => "application/xhtml+xml",
+        # Cut short past the namespace
+        %(<Envelope xmlns="#{soap}) => "application/soap+xml",
+        # ...or within the name of the root element, or being a non-ASCII one
+        %(<?xml version="1.0"?><Envel)    => "application/xml",
+        %(<?xml version="1.0"?><książka>) => "application/xml",
+        %(<Envel)                         => nil,
+        # Declared, but not the one of the root element
+        %(<Envelope xmlns="urn:other" xmlns:s="#{soap}"/>)   => nil,
+        %(<s:Envelope xmlns="#{soap}" xmlns:s="urn:other"/>) => nil,
+        %(<s:Envelope xmlns="#{soap}"/>)                     => nil,
+        %(<Envelope about="#{soap}"/>)                       => nil,
+        %(<Envelope about='xmlns="#{soap}"'/>)               => nil,
+        %(<Envelope><a xmlns="#{soap}"/>)                    => nil,
+        %(<Envelope xmlns="urn:x?#{soap}"/>)                 => nil,
+        %(<html xmlns:h="#{xhtml}">)                         => "text/html",
+        %(<Envelope xmlns)                                   => nil,
+        %(<Envelope xmlns=)                                  => nil,
+        %(<Envelope xmlns=")                                 => nil,
+      })
+    end
+
     it "tells the mime type of the text formats" do
       it_tells({
         "#!/bin/sh\necho"                                                             => "text/x-shellscript",

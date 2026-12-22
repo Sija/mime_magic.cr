@@ -40,20 +40,27 @@ module MimeMagic
     data[0, (data.rindex { |byte| !byte.unsafe_chr.ascii_whitespace? } || -1) + 1]
   end
 
-  # The number of the bytes `each_line` looks for the line terminator within,
+  # The number of the bytes `line_size` looks for the line terminator within,
   # the text formats told by their leading lines having them short, so that
   # the (binary) data lacking them isn't searched for it as a whole.
   private MAX_LINE_BYTESIZE = 4096
+
+  # Returns the size of the leading line of the *data* (without its `\n`
+  # terminator), or `nil` if it's not terminated within the *data* (and within
+  # `MAX_LINE_BYTESIZE`).
+  private def line_size(data : Bytes) : Int32?
+    data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
+  end
 
   # Yields the lines of the *data* (without their `\n` or `\r\n` terminators),
   # along with their indexes, up to the last one terminated within the *data*
   # (and within `MAX_LINE_BYTESIZE`).
   private def each_line(data : Bytes, & : Bytes, Int32 ->) : Nil
     index = 0
-    while terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
-      line = data[0, terminator]
+    while size = line_size(data)
+      line = data[0, size]
       yield (line[-1]? == '\r'.ord ? line[0, line.size - 1] : line), index
-      data += terminator + 1
+      data += size + 1
       index += 1
     end
   end

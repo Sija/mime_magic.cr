@@ -76,7 +76,7 @@ module MimeMagic
   # the nested SEQUENCE, and PKCS #12 archives, the outer SEQUENCE of the
   # latter (with the long form of the length) followed by the version (3) and
   # the SEQUENCE of the PKCS #7 content, see RFC 7292.
-  private def pkcs_type(data : Bytes) : String?
+  private def der_type(data : Bytes) : String?
     return unless offset = der_sequence_content(data, 0)
     return "application/pkcs7-signature" if match?(data, PKCS7_OID, offset) && data[offset + PKCS7_OID.size]? == 2
     if (contents = der_sequence_content(data, offset)) && match?(data, X509_VERSION, contents)
