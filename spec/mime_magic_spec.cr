@@ -1123,7 +1123,6 @@ describe MimeMagic do
         "\0\x05\x16\x07\0\x02\0\0Mac OS X"                                     => "application/applefile",
         "(This file must be converted with BinHex 4.0)\r\n\r\n:"               => "application/mac-binhex40",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/App.app/")  => "application/x-ios-app",
-        Samples.zip_entry("icon.png", "abc") + Samples.zip_entry("pass.json")  => "application/vnd.apple.pkpass",
         Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/notes.txt") => "application/zip",
         # Documents, certificates and keys
         "ISO-10303-21;\nHEADER;"                       => "model/step",
@@ -1169,6 +1168,42 @@ describe MimeMagic do
         "#{"\0" * 256}SEGA MEGA DRIVE "               => "application/x-genesis-rom",
         "#{"\0" * 256}SEGA GENESIS    "               => "application/x-genesis-rom",
       })
+    end
+
+    it "tells the Apple Wallet passes by the identifier of the pass type" do
+      json = %({"formatVersion": 1, "passTypeIdentifier": "pass.com.example.card", "generic": {}})
+      icon = Samples.zip_entry("icon.png", "abc")
+      signature = Samples.zip_entry("manifest.json", "{}") + Samples.zip_entry("signature", "0")
+      streamed = Samples.zip_entry("pass.json", json, flags: 8, compressed_size: 0)
+      deflated = String.new(Samples.deflated_zip_entry("pass.json", json))
+      other = Samples.zip_entry("pass.json", "{}")
+      streamed_other = Samples.zip_entry("pass.json", "{}", flags: 8, compressed_size: 0) + Samples.zip_data_descriptor(2)
+      docm = "application/vnd.ms-word.document.macroEnabled"
+      content_types = Samples.zip_entry("[Content_Types].xml", Samples.content_types("#{docm}.main+xml"))
+      {
+        Samples.zip_entry("pass.json", json)                              => "application/vnd.apple.pkpass",
+        icon + Samples.zip_entry("pass.json", json) + signature           => "application/vnd.apple.pkpass",
+        signature + icon + Samples.zip_entry("pass.json", json)           => "application/vnd.apple.pkpass",
+        streamed + Samples.zip_data_descriptor(json.bytesize) + signature => "application/vnd.apple.pkpass",
+        deflated                                                          => "application/vnd.apple.pkpass",
+        # Cut short past the identifier, or before it
+        Samples.zip_entry("pass.json", json)[0, 80] => "application/vnd.apple.pkpass",
+        Samples.zip_entry("pass.json", json)[0, 50] => "application/zip",
+        # Unlike the other archives having such an entry, or a pass within a folder
+        Samples.zip_entry("pass.json")                                                    => "application/zip",
+        Samples.zip_entry("pass.json", %({"user": "alice"})) + Samples.zip_entry("a.txt") => "application/zip",
+        Samples.zip_entry("Example.pass/pass.json", json)                                 => "application/zip",
+        # ...even if following the streamed one, the end of which isn't told
+        streamed_other + Samples.zip_entry("Example.pass/pass.json", json) => "application/zip",
+        # Neither hiding the formats told by the other entries, nor hidden by them
+        other + content_types                                                                       => "#{docm}.12",
+        other + Samples.zip_entry("classes.dex")                                                    => "application/vnd.android.package-archive",
+        Samples.zip_entry("[Content_Types].xml", "<Types/>") + Samples.zip_entry("pass.json", json) => "application/vnd.apple.pkpass",
+        # Deflated, cut short past the identifier
+        deflated.byte_slice(0, deflated.bytesize - 4) => "application/vnd.apple.pkpass",
+      }.each do |data, type|
+        MimeMagic.from_data?(data.to_slice).should eq(type), data.inspect
+      end
     end
 
     it "tells the mime type of the popular text formats, missing so far" do
@@ -1351,7 +1386,7 @@ describe MimeMagic do
         "\0\0\0\x18ftypmif1", "ID3\x04\0", "MZ", "\x7FELF", "\xCA\xFE\xBA\xBE", "<?xml", "<", "#!", "BM",
         "\0\0\x01\0", "\x50\x2A\x4D\x18", "\x04\x22\x4D\x18", "RIFF", "\0\0\0\x0CjP  \r\n\x87\n", "0\x82", "1\n",
         "II*\0\x08\0\0\0", "MM\0*\0\0\0\x08", "\xFF\xFF", "\xFF\xF7", "\x04\0\0\0", "solid \n",
-        Samples.zip_entry("Index/Document.iwa"), Samples.zip_entry("Index/Document.iwa", compressed_size: 512),
+        Samples.zip_entry("pass.json", "{}"), Samples.zip_entry("Index/Document.iwa"), Samples.zip_entry("Index/Document.iwa", compressed_size: 512),
         String.new(Samples.deflated_zip_entry("[Content_Types].xml", "")[0, 49]),
       ]
       prefixes.each do |prefix|

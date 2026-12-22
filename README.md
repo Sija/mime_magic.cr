@@ -75,7 +75,7 @@ How `mime_magic` compares with [libmagic](https://www.darwinsys.com/file/) (as o
 | Scope                    | ~430 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
 | Unknown data             | `nil`                                                                      | `application/octet-stream`                                                     |
 | Plain text               | Not detected, apart from markup, scripts (by their shebang) and some line-based formats (i.e. vCard, iCalendar, M3U, SRT, WebVTT, e-mails, diffs, man pages) | Detected heuristically (`text/plain`, JSON, CSV, source code and alike), along with the charset |
-| Compressed data          | Not looked into (apart from the ZIP-based formats, i.e. the content types of OOXML) | Looked into, with `--uncompress`                                               |
+| Compressed data          | Not looked into (apart from the ZIP-based formats, i.e. the content types of OOXML, or the `pass.json` of the Wallet passes) | Looked into, with `--uncompress`                                               |
 | Naming of the mime types | IANA-registered first, never the legacy aliases (i.e. `x-` ones)           | Mixed (IANA-registered, `x-` and legacy ones)                                  |
 
 Mime types told for the same formats, where they differ:
