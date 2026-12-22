@@ -1057,8 +1057,13 @@ describe MimeMagic do
         %(<Envelope title="a > b / c" xmlns="#{soap}">)               => "application/soap+xml",
         %(<html hidden lang=en xmlns=#{xhtml}>)                       => "application/xhtml+xml",
         %(<h:html xmlns:h="#{xhtml}">)                                => "application/xhtml+xml",
-        # Cut short past the namespace
-        %(<Envelope xmlns="#{soap}) => "application/soap+xml",
+        # The ones followed by the version, unlike the others
+        %(<bom xmlns="http://cyclonedx.org/schema/bom/1.6">) => "application/vnd.cyclonedx+xml",
+        %(<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">)       => "application/dash+xml",
+        %(<Envelope xmlns="#{soap}-extra"/>)                 => nil,
+        %(<html xmlns="#{xhtml}-extra">)                     => "text/html",
+        # Cut short within the namespace, which might be a longer one
+        %(<Envelope xmlns="#{soap}) => nil,
         # ...or within the name of the root element, or being a non-ASCII one
         %(<?xml version="1.0"?><Envel)    => "application/xml",
         %(<?xml version="1.0"?><książka>) => "application/xml",
@@ -1380,42 +1385,40 @@ describe MimeMagic do
     end
 
     it "tells SYLK apart from the CSV alike" do
+      {
+        "B;Y2;X2", "B;X2;Y2;D0 0 1 1", "C;Y1;X1;K10", "C;K10", "C;K-1.5E+10", %(C;K"Hello; World"), "C;KTRUE", "C;K#DIV/0!",
+        "F;P0;DG0G8;M255", "F;DG0G8", "F;FG0G;X1", "F;W1 1 10", "F;SDM0;X1", "F;SDLRTBSM12", "F;E",
+        "NE;Ea;Fb", "NN;NName;ER1C1", "NN;NName;G;ER1C1", "NU;La;Fb", "O;L;D;V0;K47;G100 0.001", "O;G100 0.001",
+        "P;PGeneral", "P;P0", "P;P#,##0.00", "P;Pdd/mm/yyyy", %(P;P"$"#,##0), "P;P_(* #,##0",
+        "P;FArial;M200", "P;FArial;SB;M200", "P;FArial CE \xEA;M200", "W;N1 1 10",
+      }.each do |record|
+        MimeMagic.from_data?("ID;PWXL;N;E\r\n#{record}\r\nE\r\n".to_slice).should eq("application/x-sylk"), record
+        # A single one isn't enough
+        MimeMagic.from_data?("ID;PWXL;N;E\r\n#{record}\r\n".to_slice).should be_nil, record
+      end
       it_tells({
-        "ID;PWXL;N;E\r\nP;PGeneral\r\n" => "application/x-sylk",
-        "ID;PCALCOOO32\nB;Y2;X2\n"      => "application/x-sylk",
-        "ID;PWXL\nNN;NName;ER1C1\n"     => "application/x-sylk",
-        "ID;PWXL\nE\n"                  => "application/x-sylk",
-        "ID;Price;Name\n1;20;Foo\n"     => nil,
-        "ID;Price\n"                    => nil,
-        "ID;Price;Name\nBolt;20;Foo\n"  => nil,
-        "ID;PWXL\nC;Y1;X1;K10\n"        => "application/x-sylk",
-        "ID;PWXL\nC;K10\n"              => "application/x-sylk",
-        "ID;PWXL\nF;P0;DG0G8;M255\n"    => "application/x-sylk",
-        # Of the names matching the records, but not their fields
-        "ID;Price;Name\nB;20;Foo\n"       => nil,
-        "ID;Name\nB;Xylophone\n"          => nil,
-        "ID;Price\nB;\n"                  => nil,
-        "ID;Product\nP;Paper\nQ;Quartz\n" => nil,
-        "ID;Product\nP;Eraser;Metal\n"    => nil,
-        "ID;Product\nP;Phd;1\n"           => nil,
-        "ID;Product\nb;x1\n"              => nil,
-        "ID;Product\nF;Foo\n"             => nil,
-        "ID;Product\nC;Kate\n"            => nil,
-        "ID;Product\nO;Other\n"           => nil,
-        "ID;Product\nNN;Nina\n"           => nil,
-        # The other records
-        "ID;PWXL\nP;Pdd/mm/yyyy\n"           => "application/x-sylk",
-        "ID;PWXL\nP;FArial;SB;M200\n"        => "application/x-sylk",
-        "ID;PWXL\nP;P#,##0.00\n"             => "application/x-sylk",
-        "ID;PWXL\nP;FArial CE \xEA;M200\n"   => "application/x-sylk",
-        "ID;PWXL\nF;DG0G8\n"                 => "application/x-sylk",
-        "ID;PWXL\nF;W1 1 10\n"               => "application/x-sylk",
-        "ID;PWXL\nF;SDM0;X1\n"               => "application/x-sylk",
-        "ID;PWXL\nO;L;D;V0;K47;G100 0.001\n" => "application/x-sylk",
-        "ID;PWXL\nC;K\"Hello\"\n"            => "application/x-sylk",
-        "ID;PWXL\nW;N1 1 10\n"               => "application/x-sylk",
-        "ID;Price\nF;20\n"                   => nil,
+        "ID;PWXL\nE\n" => "application/x-sylk",
+        # Terminated as on the classic Mac OS
+        "ID;PWXL;N;E\rP;PGeneral\rP;P0\r" => "application/x-sylk",
+        "ID;Product\rB;X1 Carbon\rE\r"    => nil,
+        # ...unlike the `\r` (or `\n`) within the fields
+        "ID;PWXL\nC;Y1;X1;K\"a\rb\"\nE\n"       => "application/x-sylk",
+        "ID;PWXL\r\nC;Y1;X1;K\"a\rb\"\r\nE\r\n" => "application/x-sylk",
+        "ID;PWXL\rC;Y1;X1;K\"a\nb\"\rE\r"       => "application/x-sylk",
+        "ID;Product\r"                          => nil,
+        "ID;PWXL\nP;PGeneral\nC;Y1;X1;K1\n"     => "application/x-sylk",
+        "ID;PWXL\n"                             => nil,
       })
+      # Of the names matching the records, but not their fields
+      {
+        "1;20;Foo", "Bolt;20;Foo", "B;20;Foo", "B;Xylophone", "B;", "B;X1", "B;X1 Carbon", "b;x1;y1", "C;Kate", "C;K2 Mountain", "C;X1 Carbon",
+        "E;", "F;20", "F;Foo", "F;P2 Pencil", "F;DG0 Shoes", "F;Eraser", "NN;Nina", "O;Other", "O;L1 Cache",
+        "P;Paper", "P;P2 Pencil", "P;Phd;1", "P;PGenerals", "P;Eraser;Metal", "P;Fan;M2 Screw", "W;N1 Mask",
+      }.each do |row|
+        MimeMagic.from_data?("ID;Product\n#{row}\nE\n".to_slice).should be_nil, row
+      end
+      # ...or matching the ones of a single row
+      MimeMagic.from_data?("ID;Product\nF;E\nQ;Quartz\n".to_slice).should be_nil
     end
 
     it "tells the less common variants of the popular formats" do

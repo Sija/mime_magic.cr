@@ -42,7 +42,7 @@ The more of the data is given, the more precise the mime type told is. Given few
 - **16 bytes** are enough for the formats told by their magic numbers alone (i.e. JPEG, PNG, GIF, PDF, gzip, MP4).
 - **Up to 512 bytes** are needed for the ones told by the fields following them (i.e. the shebang line of the scripts, the `ustar` magic of tar at the offset 257, the PE header of the Windows executables).
 - **4096 bytes** (the default for an `IO`) tell the containers apart by their contents (i.e. the entries of ZIP, the directory of the OLE compound files, the root element of XML), in all but a few cases.
-- **More than that** is needed only when these lie further (i.e. FLAC preceded by an ID3 tag with the cover art, the root element of XML following a long comment, or an APK with its manifest following a larger entry), and for the ISO 9660 images, telling them by the volume descriptor following their system area (32 KiB long).
+- **More than that** is needed only when these lie further (i.e. FLAC preceded by an ID3 tag with the cover art, the root element of XML following a long comment, an APK with its manifest following a larger entry, or a Wallet pass with its `pass.json` following the images), and for the ISO 9660 images, telling them by the volume descriptor following their system area (32 KiB long).
 
 How much of the files were told as with all of their data, by the number of their leading bytes given (measured on ~5,800 files of ~120 types):
 

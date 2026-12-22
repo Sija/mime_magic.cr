@@ -1,7 +1,7 @@
 module MimeMagic
   # Mime types of the XML formats, by the (local) name of their root element,
-  # along with the (leading part of the) namespace it needs to be of, if any
-  # (for the generic names).
+  # along with the namespace it needs to be of, if any (for the generic names),
+  # see also `XML_VERSIONED_NAMESPACES`.
   private XML_ROOT_TYPES = {
     "svg"                    => {"image/svg+xml", nil},
     "rss"                    => {"application/rss+xml", nil},
@@ -50,6 +50,15 @@ module MimeMagic
     "TS" => {"text/vnd.trolltech.linguist", nil},
   }
 
+  # The ones of the namespaces of the `XML_ROOT_TYPES` followed by the version
+  # of the format, hence matched by their leading part, unlike the others.
+  private XML_VERSIONED_NAMESPACES = {
+    "http://schemas.microsoft.com/3dmanufacturing/core/",
+    "http://cyclonedx.org/schema/bom/",
+    "urn:mpeg:dash:schema:mpd:",
+    "http://www.loc.gov/METS/",
+  }
+
   # Names of the (leading) HTML elements, lowercased.
   private HTML_ELEMENTS = {
     "html", "head", "body", "script", "iframe", "h1", "div", "font",
@@ -57,7 +66,7 @@ module MimeMagic
   }
 
   # Namespace of XHTML.
-  private XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml".to_slice
+  private XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
 
   # Returns the mime type of the markup formats: XML (i.e. SVG, RSS or KML),
   # told by its root element, HTML (and XHTML), told by its doctype or the
@@ -161,7 +170,7 @@ module MimeMagic
 
     if entry = XML_ROOT_TYPES[local_name]?
       type, namespace = entry
-      return type if namespace.nil? || namespace?(attributes, prefix, namespace.to_slice)
+      return type if namespace.nil? || namespace?(attributes, prefix, namespace)
     end
 
     html_name = local_name.downcase
@@ -173,21 +182,23 @@ module MimeMagic
     "text/html" if html_name.in?(HTML_ELEMENTS)
   end
 
-  # Whether the element is of the *namespace* (or one starting with it, i.e.
-  # followed by the version), as declared by its *attributes* for its *prefix*
-  # (`xmlns:prefix`), or as the default one (`xmlns`), if it's empty.
-  private def namespace?(attributes : Bytes, prefix : String, namespace : Bytes) : Bool
+  # Whether the element is of the *namespace* (or one starting with it, for the
+  # `XML_VERSIONED_NAMESPACES`), as declared by its *attributes* for its
+  # *prefix* (`xmlns:prefix`), or as the default one (`xmlns`), if it's empty.
+  private def namespace?(attributes : Bytes, prefix : String, namespace : String) : Bool
     declaration = prefix.empty? ? "xmlns" : "xmlns:#{prefix}"
 
     each_attribute(attributes) do |name, value|
-      return match?(value, namespace) if name == declaration.to_slice
+      next unless name == declaration.to_slice
+
+      return value == namespace.to_slice ||
+        (namespace.in?(XML_VERSIONED_NAMESPACES) && match?(value, namespace.to_slice))
     end
     false
   end
 
   # Yields the names and the values of the attributes (the ones having any) at
-  # the start of the *data*, up to the end of the tag. The value cut short is
-  # yielded as far as it's found.
+  # the start of the *data*, up to the end of the tag, or the value cut short.
   private def each_attribute(data : Bytes, & : Bytes, Bytes ->) : Nil
     loop do
       data = strip_leading_whitespace(data)
@@ -201,12 +212,15 @@ module MimeMagic
       data = strip_leading_whitespace(data + 1)
       if (quote = data[0]?) && quote.in?('"'.ord, '\''.ord)
         data += 1
-        size = data.index(quote) || data.size
+        return unless size = data.index(quote)
+
         yield name, data[0, size]
-        data += Math.min(size + 1, data.size)
+        data += size + 1
       else
         # Unquoted, as allowed by HTML
-        size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte == '>'.ord } || data.size
+        size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte == '>'.ord }
+        return unless size
+
         yield name, data[0, size]
         data += size
       end

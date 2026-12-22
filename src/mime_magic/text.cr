@@ -76,19 +76,23 @@ module MimeMagic
   private TEX_COMMANDS = {"\\documentclass{", "\\documentclass["}.map(&.to_slice)
 
   # Format of the SYLK records following the `ID` one, by the fields leading
-  # them, so that the rows of CSV (i.e. `P;Paper`) aren't mistaken for them.
+  # them, matched as a whole, so that the rows of CSV (i.e. `P;Paper`, or
+  # `B;X1 Carbon`) aren't mistaken for them.
   private SYLK_RECORD_REGEX = /\A(?:
-    B;[XY]\d |                                   # Bounds
-    C;(?:[XY]\d | K(?:[-+.\d"\#]|TRUE|FALSE)) |  # Cell, by its coordinates, or value
-    E\z |                                        # End
-    F;(?:[CMPRWXY]\d | [DF][A-Z$*%-]\d | S[BDILMRST]+\d*(?:;|\z) | [EGHKN](?:;|\z)) | # Format
-    NE;[EFS][^;]*;[EFS] |                        # External link
-    NN;N[^;]+;(?:[^;]+;)*E |                     # Name, and its expression
-    NU;[FL][^;]*;[FL] |                          # File name substitution
-    O;[A-Z]\d*(?:[;\x20]|\z) |                   # Options
-    P;(?:P(?:General|[^A-Za-z;]|[dmyhs]+[^A-Za-z;]) | [EF][^;]+;(?:[^;]+;)*M\d) | # Number format, or font
-    W;N\d                                        # Window
-  )/x
+    B;(?:X\d+;Y\d+ | Y\d+;X\d+) | # Bounds
+    # Cell, by its coordinates, or value
+    C;(?:[XY]\d+ | K(?:[-+]?[\d.]+(?:[Ee][-+]?\d+)? | ".* | TRUE | FALSE | \#[A-Z\d\/]+[!?]?)) |
+    E(?!;) | # End
+    # Format, by its coordinates, widths of the columns, or styles
+    F;(?:[CMPRXY]\d+ | W\d+\x20\d+\x20\d+ | [DF][A-Z$*%-]\d+[A-Z-]\d* | S[BDILMRST]+\d* | [EGHKN]) |
+    NE;[EFS][^;]*;[EFS].* |                     # External link
+    NN;N[^;]+;(?:[^;]+;)*E.* |                  # Name, and its expression
+    NU;[FL][^;]*;[FL].* |                       # File name substitution
+    O;[A-Z]\d*(?:\x20[\d.]+)? |                 # Options
+    P;P(?:General | [^A-Za-z1-9;].* | [dmyhs]+[^A-Za-z;].*) | # Number format
+    P;[EF][^;]+;(?:[^;]+;)*M\d+ |               # Font
+    W;N\d+(?:\x20\d+)*                          # Window
+  )(?:;|\z)/x
 
   # Leading bytes of the diffs: the command (or the file) they're of, or the
   # header of the original file.
@@ -196,17 +200,23 @@ module MimeMagic
   end
 
   # Returns the mime type of the SYLK spreadsheets, told by their leading `ID`
-  # record, followed by another one, unlike the CSV alike (i.e. `ID;Price`),
-  # see `SYLK_RECORD_REGEX`.
+  # record, followed by 2 others (or the `E` one, ending them), unlike the CSV
+  # alike (i.e. `ID;Price`), see `SYLK_RECORD_REGEX`.
   private def sylk_type(data : Bytes) : String?
     data = skip_utf8_bom(data)
 
     return unless match?(data, "ID;P".to_slice)
 
-    each_line(data) do |line, index|
+    # Terminated by `\r` alone, as written on the classic Mac OS
+    # (i.e. preceding the first `\n`, if any, other than as `\r\n`)
+    size = line_size(data, '\r')
+    terminator = size && size + 1 < (line_size(data) || data.size) ? '\r' : '\n'
+
+    each_line(data, terminator) do |line, index|
       next if index == 0
 
-      return ("application/x-sylk" if String.new(line).scrub.matches?(SYLK_RECORD_REGEX))
+      return unless String.new(line).scrub.matches?(SYLK_RECORD_REGEX)
+      return "application/x-sylk" if index == 2 || line == "E".to_slice
     end
   end
 

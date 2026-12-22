@@ -45,19 +45,20 @@ module MimeMagic
   # the (binary) data lacking them isn't searched for it as a whole.
   private MAX_LINE_BYTESIZE = 4096
 
-  # Returns the size of the leading line of the *data* (without its `\n`
-  # terminator), or `nil` if it's not terminated within the *data* (and within
+  # Returns the size of the leading line of the *data* (without its
+  # *terminator*), or `nil` if it's not terminated within the *data* (and within
   # `MAX_LINE_BYTESIZE`).
-  private def line_size(data : Bytes) : Int32?
-    data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
+  private def line_size(data : Bytes, terminator : Char = '\n') : Int32?
+    data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index(terminator.ord.to_u8)
   end
 
-  # Yields the lines of the *data* (without their `\n` or `\r\n` terminators),
+  # Yields the lines of the *data* (without their `\n` or `\r\n` terminators, or
+  # the given *terminator*),
   # along with their indexes, up to the last one terminated within the *data*
   # (and within `MAX_LINE_BYTESIZE`).
-  private def each_line(data : Bytes, & : Bytes, Int32 ->) : Nil
+  private def each_line(data : Bytes, terminator : Char = '\n', & : Bytes, Int32 ->) : Nil
     index = 0
-    while size = line_size(data)
+    while size = line_size(data, terminator)
       line = data[0, size]
       yield (line[-1]? == '\r'.ord ? line[0, line.size - 1] : line), index
       data += size + 1
