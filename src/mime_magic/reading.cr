@@ -35,6 +35,11 @@ module MimeMagic
     data + offset
   end
 
+  # Returns the *data* stripped of the trailing whitespace, if any.
+  private def strip_trailing_whitespace(data : Bytes) : Bytes
+    data[0, (data.rindex { |byte| !byte.unsafe_chr.ascii_whitespace? } || -1) + 1]
+  end
+
   # The number of the bytes `each_line` looks for the line terminator within,
   # the text formats told by their leading lines having them short, so that
   # the (binary) data lacking them isn't searched for it as a whole.

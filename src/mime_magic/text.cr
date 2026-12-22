@@ -23,6 +23,19 @@ module MimeMagic
     "tclsh"   => "text/tcl",
     "wish"    => "text/tcl",
     "tcl"     => "text/tcl",
+    "luajit"  => "text/x-lua",
+    "awk"     => "text/x-awk",
+    "gawk"    => "text/x-awk",
+    "mawk"    => "text/x-awk",
+    "nawk"    => "text/x-awk",
+    "sed"     => "text/x-sed",
+    "make"    => "text/x-makefile",
+    "pwsh"    => "application/x-powershell",
+    "Rscript" => "text/x-r",
+    "julia"   => "text/julia",
+    "groovy"  => "text/x-groovy",
+    "elixir"  => "text/x-elixir",
+    "escript" => "text/x-erlang",
   }
 
   # Mime types of the text formats, by their leading line (ignoring its
@@ -40,7 +53,37 @@ module MimeMagic
     {"Windows Registry Editor Version 5.00", "text/x-ms-regedit"},
     # VMware virtual disks (VMDK), by their (text) descriptor
     {"# Disk DescriptorFile", "application/x-vmdk-disk"},
+    # Batch files of MS-DOS and Windows
+    {"@echo off", "text/x-msdos-batch"},
   }
+
+  # Mime types of the INI-like formats, by their leading section (ignoring
+  # its case): desktop entries, Windows shortcuts to the web pages, systemd
+  # units and Flatpak references.
+  private INI_SECTIONS = {
+    {"[Desktop Entry]", "application/x-desktop"},
+    {"[InternetShortcut]", "application/x-mswinurl"},
+    # ...led by their properties, by the identifier of the format of these
+    {"[{000214A0-0000-0000-C000-000000000046}]", "application/x-mswinurl"},
+    {"[Unit]", "text/x-systemd-unit"},
+    {"[Flatpak Ref]", "application/vnd.flatpak.ref"},
+  }
+
+  # The number of the comments `skip_comments` skips at most.
+  private MAX_LEADING_COMMENTS = 100
+
+  # Leading commands of the LaTeX documents.
+  private TEX_COMMANDS = {"\\documentclass{", "\\documentclass["}.map(&.to_slice)
+
+  # Types of the SYLK records following the `ID` one.
+  private SYLK_RECORDS = {"B", "C", "E", "F", "NE", "NN", "NU", "O", "P", "W"}.map(&.to_slice)
+
+  # Leading bytes of the diffs: the command (or the file) they're of, or the
+  # header of the original file.
+  private DIFF_PREFIXES = {"diff -", "Index: ", "--- "}.map(&.to_slice)
+
+  # The number of the lines of the diffs the file headers lie within.
+  private DIFF_HEADER_LINES = 16
 
   # Names of the e-mail headers leading the messages, as received or
   # stored (i.e. by a mail client, or a browser, as MHTML).
@@ -93,10 +136,80 @@ module MimeMagic
   # Returns the mime type of the text formats told by their leading line
   # (i.e. vCard or iCalendar), see `TEXT_LEADING_LINES`.
   private def leading_line_type(data : Bytes) : String?
-    return unless line = first_line(skip_utf8_bom(data))
+    first_line(skip_utf8_bom(data)).try { |line| line_type(line, TEXT_LEADING_LINES) }
+  end
 
-    TEXT_LEADING_LINES.find_value do |(magic, type)|
+  # Returns the mime type of the INI-like formats, told by their leading
+  # section, following the comments, if any, see `INI_SECTIONS`.
+  private def ini_type(data : Bytes) : String?
+    return unless (data = skip_comments(data, {'#', ';'})) && data[0]? == '['.ord
+
+    first_line(data).try { |line| line_type(line, INI_SECTIONS) }
+  end
+
+  # Returns the mime type of the LaTeX documents, told by their leading command,
+  # following the comments, if any, see `TEX_COMMANDS`.
+  private def tex_type(data : Bytes) : String?
+    return unless data = skip_comments(data, {'%'})
+
+    "text/x-tex" if TEX_COMMANDS.any? { |command| match?(data, command) }
+  end
+
+  # Returns the *data* past the leading comments (the lines starting with one
+  # of the *markers*) and whitespace, or `nil` if there's more than
+  # `MAX_LEADING_COMMENTS` of them, or the last one is cut short.
+  private def skip_comments(data : Bytes, markers) : Bytes?
+    MAX_LEADING_COMMENTS.times do
+      data = strip_leading_whitespace(data)
+      return data unless data[0]?.try(&.unsafe_chr.in?(markers))
+      return unless terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
+
+      data += terminator + 1
+    end
+  end
+
+  # Returns the mime type of the given *line* by the *types*, ignoring its case
+  # and trailing whitespace.
+  private def line_type(line : Bytes, types) : String?
+    line = strip_trailing_whitespace(line)
+
+    types.find_value do |(magic, type)|
       type if line.size == magic.bytesize && match_ignoring_case?(line, magic.to_slice)
+    end
+  end
+
+  # Returns the mime type of the SYLK spreadsheets, told by their leading `ID`
+  # record, followed by one of the `SYLK_RECORDS`, unlike the CSV alike (i.e.
+  # `ID;Price`).
+  private def sylk_type(data : Bytes) : String?
+    data = skip_utf8_bom(data)
+
+    return unless match?(data, "ID;P".to_slice)
+
+    each_line(data) do |line, index|
+      next if index == 0
+
+      record = line[0, line.index(';'.ord.to_u8) || line.size]
+      return ("application/x-sylk" if record.in?(SYLK_RECORDS))
+    end
+  end
+
+  # Returns the mime type of the (unified) diffs, told by the headers of the
+  # original and the new file (`---` and `+++`) following each other, preceded
+  # by the lines of the tool writing them (i.e. Git or Subversion), if any.
+  # The Git ones might lack them (i.e. of the renames).
+  private def diff_type(data : Bytes) : String?
+    data = skip_utf8_bom(data)
+
+    return unless DIFF_PREFIXES.any? { |prefix| match?(data, prefix) }
+    return "text/x-diff" if match?(data, "diff --git a/".to_slice)
+
+    original = false
+    each_line(data) do |line, index|
+      return if index == DIFF_HEADER_LINES
+      return "text/x-diff" if original && match?(line, "+++ ".to_slice)
+
+      original = match?(line, "--- ".to_slice)
     end
   end
 

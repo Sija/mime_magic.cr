@@ -24,6 +24,8 @@ module MimeMagic
     "FixedDocumentSequence.fdseq".to_slice => "application/vnd.ms-xpsdocument",
     # Firefox extensions, by their signature
     "META-INF/mozilla.rsa".to_slice => "application/x-xpinstall",
+    # Apple Wallet passes
+    "pass.json".to_slice => "application/vnd.apple.pkpass",
   }
 
   # Names of the leading entry of the Java archives (the manifest, or its
@@ -63,6 +65,7 @@ module MimeMagic
       if type = ZIP_ENTRY_TYPES[name]? || zip_entry_content_type(entry, content_types_found)
         return type
       end
+      return "application/x-ios-app" if ios_app_entry?(name)
       content_types_found ||= name == OOXML_CONTENT_TYPES_ENTRY
     end
     return unless first_name
@@ -71,6 +74,12 @@ module MimeMagic
       return office_type
     end
     "application/java-archive" if executable_jar || first_name.in?(JAR_LEADING_ENTRIES)
+  end
+
+  # Whether the given *name* of the ZIP entry is the one of the iOS apps (IPA),
+  # lying in the app bundle of their payload (i.e. `Payload/Example.app/`).
+  private def ios_app_entry?(name : Bytes) : Bool
+    match?(name, "Payload/".to_slice) && !!index_of(name, ".app/".to_slice)
   end
 
   # Returns the mime type told by the content of the given *entry* of the

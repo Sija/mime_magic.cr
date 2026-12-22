@@ -1083,6 +1083,267 @@ describe MimeMagic do
       })
     end
 
+    it "tells the mime type of the popular formats, missing so far" do
+      nintendo_logo = "\x24\xFF\xAE\x51\x69\x9A\xA2\x21"
+      gameboy = Bytes.new(336).tap do |data|
+        Bytes[0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D].copy_to(data + 260)
+      end
+      certificate = Bytes[0x30, 0x82, 0x03, 0x4F, 0x30, 0x82, 0x02, 0x37, 0xA0, 0x03, 0x02, 0x01, 0x02, 0x02, 0x09]
+      visio = Bytes[0x14, 0x1A, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46]
+      project = Bytes[0x3A, 0x8F, 0xB7, 0x74, 0xC8, 0xC8, 0xD1, 0x11, 0xBE, 0x11, 0x00, 0xC0, 0x4F, 0xB6, 0xFA, 0xF1]
+      it_tells({
+        # Images
+        "\x01\0\0\0\x6C\0\0\0#{"\0" * 32} EMF\0\0\x01\0" => "image/emf",
+        "\x01\0\x09\0\0\x03\x10\x01\0\0"                 => "image/wmf",
+        "FORM\0\0\x10\0ILBMBMHD"                         => "image/x-ilbm",
+        "FORM\0\0\x10\0PBM BMHD"                         => "image/x-ilbm",
+        "Xcur\x10\0\0\0\0\0\x01\0"                       => "image/x-xcursor",
+        "\x13\xAB\xA1\x5C\x04\x04\x01"                   => "image/astc",
+        "farbfeld\0\0\0\x10\0\0\0\x10"                   => "image/x-farbfeld",
+        "#FIG 3.2\nLandscape\n"                          => "image/x-xfig",
+        # Audio
+        "RIFF\x24\0\0\0sfbkLIST"             => "audio/soundfont",
+        "RIFF\x24\0\0\0DLS colh"             => "audio/dls",
+        "PSID\0\x02\0\x7C"                   => "audio/prs.sid",
+        "RSID\0\x02\0\x7C"                   => "audio/prs.sid",
+        "\0\0\0\x18ftypaax \0\0\0\0M4B mp42" => "audio/vnd.audible.aax",
+        "\0\0\0\x18ftypaaxc\0\0\0\0M4A mp42" => "audio/vnd.audible.aaxc",
+        # Archives and compressed data
+        "\xFF\x06\0\0sNaPpY\0"                                                 => "application/x-snappy-framed",
+        "BZ3v1\0\0\x10\0"                                                      => "application/vnd.bzip3",
+        "SZDD\x88\xF0\x27\x33A"                                                => "application/x-ms-compress-szdd",
+        "!<thin>\n/"                                                           => "application/x-archive",
+        "flatpak\0\x01\0\x89\xE5"                                              => "application/vnd.flatpak",
+        "BSDIFF40\0\0"                                                         => "application/x-bsdiff",
+        "MComprHD\0\0\0\x7C"                                                   => "application/x-mame-chd",
+        "ZIM\x04\x06\0"                                                        => "application/x-openzim",
+        "d13:announce-listll"                                                  => "application/x-bittorrent",
+        "d4:infod6:length"                                                     => "application/x-bittorrent",
+        "\0\x05\x16\0\0\x02\0\0Mac OS X"                                       => "application/applefile",
+        "\0\x05\x16\x07\0\x02\0\0Mac OS X"                                     => "application/applefile",
+        "(This file must be converted with BinHex 4.0)\r\n\r\n:"               => "application/mac-binhex40",
+        Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/App.app/")  => "application/x-ios-app",
+        Samples.zip_entry("icon.png", "abc") + Samples.zip_entry("pass.json")  => "application/vnd.apple.pkpass",
+        Samples.zip_entry("Payload/") + Samples.zip_entry("Payload/notes.txt") => "application/zip",
+        # Documents, certificates and keys
+        "ISO-10303-21;\nHEADER;"                       => "model/step",
+        "#VRML V2.0 utf8\n"                            => "model/vrml",
+        "#usda 1.0\n("                                 => "model/vnd.usda",
+        "ASTM-E57\x01\0\0\0"                           => "model/e57",
+        "\xF7\x02\x01\x83\x92\xC0\x1C\x3B\0\0"         => "application/x-dvi",
+        "?_\x03\0\xE4\x05\0\0"                         => "application/winhlp",
+        "*PPD-Adobe: \"4.3\"\n"                        => "application/vnd.cups-ppd",
+        "\x03\xD9\xA2\x9A\x65\xFB\x4B\xB5\x03\0"       => "application/x-keepass",
+        "\x03\xD9\xA2\x9A\x67\xFB\x4B\xB5\x01\0"       => "application/x-keepass2",
+        "PuTTY-User-Key-File-3: ssh-ed25519\r\n"       => "application/x-putty-private-key",
+        "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnN" => "text/x-ssh-private-key",
+        "ssh-rsa AAAAB3NzaC1yc2E alice@example.org"    => "text/x-ssh-public-key",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5"             => "text/x-ssh-public-key",
+        "ecdsa-sha2-nistp256 AAAAE2VjZHNh"             => "text/x-ssh-public-key",
+        certificate                                    => "application/pkix-cert",
+        # ...unlike the other nested sequences, or cut short of the version
+        certificate[0, 8]                             => nil,
+        certificate.dup.tap { |data| data[8] = 0x02 } => nil,
+        Samples.ole_file(visio)                       => "application/vnd.visio",
+        Samples.ole_file(project)                     => "application/vnd.ms-project",
+        Samples.ole_file(streams: ["VisioDocument"])  => "application/vnd.visio",
+        # Data
+        "MATLAB 5.0 MAT-file, Platform: GLNXA64" => "application/x-matlab-data",
+        "\x0E\x03\x13\x01\0\xC8"                 => "application/x-hdf",
+        "CDF\x05\0\0\0\0"                        => "application/x-netcdf",
+        "\x89MCAP0\r\n\x01"                      => "application/vnd.mcap",
+        "PMTiles\x03\x7F\0"                      => "application/vnd.pmtiles",
+        "fgb\x03fgb\x01"                         => "application/vnd.fgb",
+        "LPKSHHRH\0\0\0\0"                       => "application/x-linux-journal",
+        # Executables and ROMs
+        "\x7FELF\x02\x01\x01\0AI\x02\0\0\0\0\0\x02\0" => "application/vnd.appimage",
+        "Microsoft C/C++ MSF 7.00\r\n\x1ADS\0\0\0"    => "application/x-ms-pdb",
+        gameboy                                       => "application/x-gameboy-rom",
+        gameboy.dup.tap { |data| data[323] = 0x80 }   => "application/x-gameboy-color-rom",
+        gameboy[0, 300]                               => "application/x-gameboy-rom",
+        "\x2E\0\0\xEA#{nintendo_logo}"                => "application/x-gba-rom",
+        "GAME#{"\0" * 188}#{nintendo_logo}"           => "application/vnd.nintendo.nitro.rom",
+        "\x80\x37\x12\x40\0\0\0\x0F"                  => "application/x-n64-rom",
+        "\x37\x80\x40\x12\0\0\x0F\0"                  => "application/x-n64-rom",
+        "\x40\x12\x37\x80\x0F\0\0\0"                  => "application/x-n64-rom",
+        "#{"\0" * 256}SEGA MEGA DRIVE "               => "application/x-genesis-rom",
+        "#{"\0" * 256}SEGA GENESIS    "               => "application/x-genesis-rom",
+      })
+    end
+
+    it "tells the mime type of the popular text formats, missing so far" do
+      it_tells({
+        "diff --git a/README.md b/README.md\n"      => "text/x-diff",
+        "\\documentclass[a4paper]{article}\n"       => "text/x-tex",
+        "\\documentclass{article}"                  => "text/x-tex",
+        "\\input texinfo\n"                         => "text/x-texinfo",
+        ".\\\" Copyright (c) 1990\n.Dd May 1\n"     => "text/troff",
+        "'\\\" t\n.TH LS 1\n"                       => "text/troff",
+        "%YAML 1.2\n---\n"                          => "application/yaml",
+        "[Event \"Rated game\"]\n[Site \"?\"]\n"    => "application/vnd.chess-pgn",
+        "@echo off\r\nsetlocal\r\n"                 => "text/x-msdos-batch",
+        "@ECHO OFF\r\n"                             => "text/x-msdos-batch",
+        "[Desktop Entry]\nType=Application\n"       => "application/x-desktop",
+        "[InternetShortcut]\r\nURL=https://a.org\n" => "application/x-mswinurl",
+        "[Unit]\nDescription=Service\n"             => "text/x-systemd-unit",
+        "[Flatpak Ref]\nName=org.gnome.gedit\n"     => "application/vnd.flatpak.ref",
+        "#!/usr/bin/awk -f\n"                       => "text/x-awk",
+        "#!/usr/bin/env gawk -f\n"                  => "text/x-awk",
+        "#!/bin/sed -f\n"                           => "text/x-sed",
+        "#!/usr/bin/env Rscript\n"                  => "text/x-r",
+        "#!/usr/bin/env julia\n"                    => "text/julia",
+        "#!/usr/bin/env groovy\n"                   => "text/x-groovy",
+        "#!/usr/bin/env elixir\n"                   => "text/x-elixir",
+        "#!/usr/bin/env escript\n"                  => "text/x-erlang",
+        "#!/usr/bin/env luajit\n"                   => "text/x-lua",
+        "#!/usr/bin/env pwsh\n"                     => "application/x-powershell",
+        "#!/usr/bin/make -f\n"                      => "text/x-makefile",
+        # The text alike
+        "diff --git is a command\n"     => nil,
+        "ssh-rsa keys are deprecated\n" => nil,
+        "\\documentclasses\n"           => nil,
+        "[Event horizon]\n"             => nil,
+        "@echo offline\n"               => nil,
+        "[Unit] tests\n"                => nil,
+        "MATLAB 5.0 was released\n"     => nil,
+      })
+    end
+
+    it "tells the diffs by their file headers" do
+      it_tells({
+        "--- a.txt\t2024-01-01\n+++ b.txt\t2024-01-02\n@@ -1 +1 @@\n"               => "text/x-diff",
+        "diff -u a.txt b.txt\n--- a.txt\n+++ b.txt\n"                               => "text/x-diff",
+        "diff --git x.c x.c\nindex 1234567..89abcde 100644\n--- x.c\n+++ x.c\n"     => "text/x-diff",
+        "Index: x.c\n#{"=" * 67}\n--- x.c\t(revision 1)\n+++ x.c\t(working copy)\n" => "text/x-diff",
+        # Of no hunks, i.e. a rename
+        "diff --git a/x.c b/y.c\nsimilarity index 100%\n" => "text/x-diff",
+        # The text alike, and the file headers not following each other
+        "--- \ntitle: Hello\n+++ \n"        => nil,
+        "--- a.txt\n\n+++ b.txt\n"          => nil,
+        "Index: of the book\n"              => nil,
+        "diff -u compares the files\nHi!\n" => nil,
+      })
+    end
+
+    it "tells the INI-like formats by their leading section" do
+      it_tells({
+        "#  SPDX-License-Identifier: LGPL-2.1-or-later\n#\n\n[Unit]\nDescription=x\n" => "text/x-systemd-unit",
+        "\n[Desktop Entry]\nType=Application\n"                                       => "application/x-desktop",
+        "#!/usr/bin/env xdg-open\n[Desktop Entry]\n"                                  => "application/x-desktop",
+        "; Comment\r\n[InternetShortcut] \r\nURL=https://example.org\r\n"             => "application/x-mswinurl",
+        # As written by Windows, led by the properties
+        "[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,2\r\n[InternetShortcut]\r\n" => "application/x-mswinurl",
+        # Of another leading section, or none
+        "[Other]\n[Unit]\n"              => nil,
+        "Hello\n[Unit]\n"                => nil,
+        "#{"# Comment\n" * 200}[Unit]\n" => nil,
+      })
+    end
+
+    it "tells the LaTeX documents by their leading command" do
+      it_tells({
+        "% !TEX root = main.tex\n\n\\documentclass{article}\n" => "text/x-tex",
+        "  \\documentclass[a4paper]{book}"                     => "text/x-tex",
+        # Of another leading command, or none
+        "% Comment\n\\usepackage{a}\n\\documentclass{b}\n" => nil,
+        "% Comment\nx = 1;\n"                              => nil,
+        "% Comment"                                        => nil,
+      })
+    end
+
+    it "tells the manual pages by their leading macro" do
+      it_tells({
+        ".TH LS 1 2024-01-01\n"  => "text/troff",
+        ".Dd May 1, 2024\n"      => "text/troff",
+        ".so man1/ls.1\n"        => "text/troff",
+        ".so files are shared\n" => nil,
+        ".THE END\n"             => nil,
+      })
+    end
+
+    it "tells the Mega Drive ROMs apart from the text" do
+      it_tells({
+        "\0\xFF\xFE\0\0\0\x02\0".ljust(256, '\0') + " SEGA GENESIS   " => "application/x-genesis-rom",
+        "#{"x" * 255}\nSEGA GENESIS was sold in the US\n"              => nil,
+      })
+    end
+
+    it "tells the text formats led by the UTF-8 byte order mark" do
+      {
+        "[Event \"Rated game\"]\n"      => "application/vnd.chess-pgn",
+        "%YAML 1.2\n"                   => "application/yaml",
+        "-----BEGIN CERTIFICATE-----\n" => "application/pem-certificate-chain",
+        "ISO-10303-21;"                 => "model/step",
+        "diff --git a/x b/x\n"          => "text/x-diff",
+        "--- a.txt\n+++ b.txt\n"        => "text/x-diff",
+        "ID;PWXL\nE\n"                  => "application/x-sylk",
+        "@echo off\r\n"                 => "text/x-msdos-batch",
+        "[Unit]\n"                      => "text/x-systemd-unit",
+        "\\documentclass{article}"      => "text/x-tex",
+        "Hello"                         => nil,
+      }.each do |text, type|
+        MimeMagic.from_data?("\uFEFF#{text}".to_slice).should eq type
+      end
+    end
+
+    it "tells SYLK apart from the CSV alike" do
+      it_tells({
+        "ID;PWXL;N;E\r\nP;PGeneral\r\n" => "application/x-sylk",
+        "ID;PCALCOOO32\nB;Y2;X2\n"      => "application/x-sylk",
+        "ID;PWXL\nNN;NName;ER1C1\n"     => "application/x-sylk",
+        "ID;PWXL\nE\n"                  => "application/x-sylk",
+        "ID;Price;Name\n1;20;Foo\n"     => nil,
+        "ID;Price\n"                    => nil,
+        "ID;Price;Name\nBolt;20;Foo\n"  => nil,
+      })
+    end
+
+    it "tells the less common variants of the popular formats" do
+      it_tells({
+        "\x01\0\x09\0\0\x01\x10\x01\0\0"                      => "image/wmf",
+        "d10:created by13:uTorrent/3.50"                      => "application/x-bittorrent",
+        "d13:creation datei1700000000e4:infod"                => "application/x-bittorrent",
+        "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5" => "text/x-ssh-public-key",
+        "ssh-dss AAAAB3NzaC1kc3MAAACB"                        => "text/x-ssh-public-key",
+        "'\\\"\n'\\\" Copyright (c) 2001\n"                   => "text/troff",
+        "@echo off \r\n"                                      => "text/x-msdos-batch",
+        "#FIG 3.2  Produced by xfig version 3.2.8\n"          => "image/x-xfig",
+        # The text alike
+        "#FIG 1: overview\n" => nil,
+      })
+    end
+
+    it "tells the mime type of the popular XML formats, missing so far" do
+      it_tells({
+        %(<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">)                  => "application/rdf+xml",
+        %(<?xml version="1.0"?><opml version="2.0">)                                          => "text/x-opml",
+        %(<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD">\n<score-partwise version="4">) => "application/vnd.recordare.musicxml+xml",
+        %(<score-timewise version="4.0">)                                                     => "application/vnd.recordare.musicxml+xml",
+        %(<osm version="0.6">)                                                                => "application/vnd.openstreetmap.data+xml",
+        %(<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">)                   => "application/x-fictionbook+xml",
+        %(<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">)                 => "application/soap+xml",
+        %(<package xmlns="http://www.idpf.org/2007/opf" version="3.0">)                       => "application/oebps-package+xml",
+        %(<TEI xmlns="http://www.tei-c.org/ns/1.0">)                                          => "application/tei+xml",
+        %(<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core">)                       => "application/sbml+xml",
+        %(<speak version="1.1" xmlns="http://www.w3.org/2001/10/synthesis">)                  => "application/ssml+xml",
+        %(<vxml version="2.1">)                                                               => "application/voicexml+xml",
+        %(<ink xmlns="http://www.w3.org/2003/InkML">)                                         => "application/inkml+xml",
+        %(<metalink xmlns="urn:ietf:params:xml:ns:metalink">)                                 => "application/metalink4+xml",
+        %(<mets:mets xmlns:mets="http://www.loc.gov/METS/">)                                  => "application/mets+xml",
+        %(<mods xmlns="http://www.loc.gov/mods/v3">)                                          => "application/mods+xml",
+        %(<collection xmlns="http://www.loc.gov/MARC21/slim">)                                => "application/marcxml+xml",
+        %(<record xmlns="http://www.loc.gov/MARC21/slim">)                                    => "application/marcxml+xml",
+        %(<sparql xmlns="http://www.w3.org/2005/sparql-results#">)                            => "application/sparql-results+xml",
+        %(<jnlp spec="1.0+">)                                                                 => "application/x-java-jnlp-file",
+        %(<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">)                                  => "application/x-nzb",
+        %(<!DOCTYPE TS>\n<TS version="2.1" language="pl_PL">)                                 => "text/vnd.trolltech.linguist",
+        # The generic names, lacking the namespace of the format
+        %(<?xml version="1.0"?><collection>)                                => "application/xml",
+        %(<?xml version="1.0"?><package name="a">)                          => "application/xml",
+        %(<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">) => nil,
+      })
+    end
+
     it "never raises, whatever the data" do
       random = Random.new(42)
       prefixes = [
@@ -1290,12 +1551,12 @@ describe MimeMagic do
     end
 
     it "returns nil when it can't be told" do
-      # The last ones are RIFF and IFF of other formats (i.e. DLS sound banks
-      # and ILBM), or cut short
+      # The last ones are RIFF and IFF of other formats (i.e. palettes and
+      # Amiga voices), or cut short
       [
         "", "P6", "P6x", "P7 332\n", "P7\t", "preview", "II*", "FUJIFILM", "gimp xcf",
         "#!AMR", "AC9999", "Hello, World!\n", Bytes[0x00, 0x00, 0x00, 0x00, 0x00],
-        "RIFF\x24\0\0\0DLS ", "RIFF\x24\0\0\0WEB", "FORM\0\0\x10\0ILBM", "RF64\xFF\xFF\xFF\xFFDLS ",
+        "RIFF\x24\0\0\0PAL ", "RIFF\x24\0\0\0WEB", "FORM\0\0\x10\x008SVX", "RF64\xFF\xFF\xFF\xFFPAL ",
       ].each do |data|
         MimeMagic.from_data?(data.to_slice).should be_nil
       end

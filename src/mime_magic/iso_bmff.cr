@@ -58,6 +58,9 @@ module MimeMagic
     "F4A ".to_slice  => "audio/mp4",
     "F4B ".to_slice  => "audio/mp4",
     "NDAS".to_slice  => "audio/mp4",
+    # Audible audiobooks
+    "aax ".to_slice => "audio/vnd.audible.aax",
+    "aaxc".to_slice => "audio/vnd.audible.aaxc",
     # MPEG-4 videos
     "M4V ".to_slice  => "video/mp4",
     "M4V\0".to_slice => "video/mp4",

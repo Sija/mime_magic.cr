@@ -24,6 +24,30 @@ module MimeMagic
     "stylesheet"             => {"application/xslt+xml", "http://www.w3.org/1999/XSL/Transform"},
     "transform"              => {"application/xslt+xml", "http://www.w3.org/1999/XSL/Transform"},
     "math"                   => {"application/mathml+xml", "http://www.w3.org/1998/Math/MathML"},
+    "RDF"                    => {"application/rdf+xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"},
+    "opml"                   => {"text/x-opml", nil},
+    "score-partwise"         => {"application/vnd.recordare.musicxml+xml", nil},
+    "score-timewise"         => {"application/vnd.recordare.musicxml+xml", nil},
+    "osm"                    => {"application/vnd.openstreetmap.data+xml", nil},
+    "FictionBook"            => {"application/x-fictionbook+xml", nil},
+    # SOAP 1.2, the 1.1 one having no mime type of its own
+    "Envelope"   => {"application/soap+xml", "http://www.w3.org/2003/05/soap-envelope"},
+    "package"    => {"application/oebps-package+xml", "http://www.idpf.org/2007/opf"},
+    "TEI"        => {"application/tei+xml", "http://www.tei-c.org/ns/1.0"},
+    "sbml"       => {"application/sbml+xml", nil},
+    "speak"      => {"application/ssml+xml", "http://www.w3.org/2001/10/synthesis"},
+    "vxml"       => {"application/voicexml+xml", nil},
+    "ink"        => {"application/inkml+xml", "http://www.w3.org/2003/InkML"},
+    "metalink"   => {"application/metalink4+xml", "urn:ietf:params:xml:ns:metalink"},
+    "mets"       => {"application/mets+xml", "http://www.loc.gov/METS/"},
+    "mods"       => {"application/mods+xml", "http://www.loc.gov/mods/v3"},
+    "collection" => {"application/marcxml+xml", "http://www.loc.gov/MARC21/slim"},
+    "record"     => {"application/marcxml+xml", "http://www.loc.gov/MARC21/slim"},
+    "sparql"     => {"application/sparql-results+xml", "http://www.w3.org/2005/sparql-results#"},
+    "jnlp"       => {"application/x-java-jnlp-file", nil},
+    "nzb"        => {"application/x-nzb", nil},
+    # Translations of Qt
+    "TS" => {"text/vnd.trolltech.linguist", nil},
   }
 
   # Names of the (leading) HTML elements, lowercased.

@@ -46,9 +46,12 @@ module MimeMagic
 
   # Returns the mime type of the ELF files, told by their type (i.e. an
   # executable or a shared library), read in their byte order (the 6th
-  # byte being 1 for little-endian, 2 for big-endian).
+  # byte being 1 for little-endian, 2 for big-endian), and of the AppImage
+  # ones (of the type 2), told by their magic number, within the padding of
+  # the ELF identification.
   private def elf_type(data : Bytes) : String?
     return unless match?(data, "\x7FELF".to_slice)
+    return "application/vnd.appimage" if match?(data, "AI\x02".to_slice, 8)
 
     type =
       case data[5]?
@@ -68,6 +71,32 @@ module MimeMagic
     return "application/x-mach-binary" if value < 45
 
     "application/x-java" if (uint16_be(data, 6) || 0) >= 45
+  end
+
+  # Leading bytes of the logo of Nintendo, at the offset 260 of the Game Boy
+  # ROMs.
+  private GAMEBOY_LOGO = Bytes[0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D]
+
+  # Returns the mime type of the Game Boy ROMs, told by the logo of Nintendo,
+  # and the Game Boy Color ones among them, by their flag (the highest bit
+  # of the byte at the offset 323).
+  private def gameboy_type(data : Bytes) : String?
+    return unless match?(data, GAMEBOY_LOGO, 260)
+
+    data[323]?.try(&.bit(7)) == 1 ? "application/x-gameboy-color-rom" : "application/x-gameboy-rom"
+  end
+
+  # Names of the console within the header of the Sega Mega Drive (aka
+  # Genesis) ROMs, preceded by a space in some of them.
+  private GENESIS_NAMES = {"SEGA MEGA DRIVE", "SEGA GENESIS", " SEGA MEGA DRIVE", " SEGA GENESIS"}.map(&.to_slice)
+
+  # Returns the mime type of the Sega Mega Drive ROMs, told by the name of the
+  # console at the offset 256, and the high byte of the (24-bit) address of
+  # their entry point being 0, unlike the text.
+  private def genesis_type(data : Bytes) : String?
+    return unless data[4]? == 0
+
+    "application/x-genesis-rom" if GENESIS_NAMES.any? { |name| match?(data, name, 256) }
   end
 
   # Returns the mime type of the compiled Python files, told by the magic

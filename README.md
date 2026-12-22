@@ -1,6 +1,6 @@
 # mime_magic [![CI](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/Sija/mime_magic.cr/actions/workflows/ci.yml) [![Releases](https://img.shields.io/github/release/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/releases) [![License](https://img.shields.io/github/license/Sija/mime_magic.cr.svg)](https://github.com/Sija/mime_magic.cr/blob/master/LICENSE)
 
-Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~340 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
+Tells the mime type of the files by the leading bytes of their data (aka magic numbers): the media files (i.e. the photos and videos taken by the cameras, including the raw ones), as well as the archives, disk images, documents (i.e. PDF, OpenDocument or MS Office), fonts, executables and bytecode, data and model formats (i.e. Parquet, GGUF or safetensors), captures and logs, markup and text formats, ~430 mime types in all. The more of the data it's given, the more accurate it is: the magic numbers tell the most of the formats within the first 16 bytes, while telling the others apart takes the structures following them (i.e. the entries of ZIP, telling OOXML or APK apart).
 
 ## Installation
 
@@ -59,7 +59,7 @@ The more generic ones include the 5 FLAC files led by an ID3 tag longer than the
 
 ## Reliability
 
-- **No false detections on text:** starting at each of ~2 million lines of real text files (word lists, man pages, source code and docs), none is told as a binary format, the magic numbers found within the text (i.e. `MZ` of `MZ is ...`, or `ustar` of `mustard`) being checked along with the rest of the header.
+- **No false detections on text:** starting at each of ~2.7 million lines of real text files (word lists, man pages, source code and docs), none is told as a binary format, the magic numbers found within the text (i.e. `MZ` of `MZ is ...`, or `ustar` of `mustard`) being checked along with the rest of the header.
 - **Few false detections in binary data:** starting at ~575,000 random offsets within real binary files (media, images, libraries, fonts, databases and archives), the signatures matching there now and then are checked along with the rest of their header (i.e. MP3 by the frame following the leading one), the shortest ones (the frame syncs of MP3 and AAC) still matching the audio samples rarely, at ~0.01% of the offsets.
 - **Never raises:** whatever the data, `.from_data?` returns a mime type or `nil` (fuzzed with ~2 million truncated and mutated headers of real files).
 - **Checked on real files:** besides the specs (exercising each of the signatures), on ~8,100 files of the system, documents and media, the test files of libmagic, and the ones written by the tools of the formats (i.e. `xz`, `msgfmt`, `luac`, `erlc`, `tshark` or Python's `zipfile`).
@@ -72,9 +72,9 @@ How `mime_magic` compares with [libmagic](https://www.darwinsys.com/file/) (as o
 | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Implementation           | Crystal, with no dependencies but its standard library (and the zlib it links to) | C library, with a compiled magic database (`magic.mgc`)                        |
 | Data looked at           | As much as given (by default, 4096 bytes read from an `IO`)                | Up to 7 MiB, and the file itself (i.e. empty files, directories, symlinks)     |
-| Scope                    | ~340 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
+| Scope                    | ~430 mime types: media, archives, documents, fonts, executables and alike | ~900 mime types, and thousands of formats described without one               |
 | Unknown data             | `nil`                                                                      | `application/octet-stream`                                                     |
-| Plain text               | Not detected, apart from markup, scripts (by their shebang) and some line-based formats (i.e. vCard, iCalendar, M3U, SRT, WebVTT, e-mails) | Detected heuristically (`text/plain`, JSON, CSV, source code and alike), along with the charset |
+| Plain text               | Not detected, apart from markup, scripts (by their shebang) and some line-based formats (i.e. vCard, iCalendar, M3U, SRT, WebVTT, e-mails, diffs, man pages) | Detected heuristically (`text/plain`, JSON, CSV, source code and alike), along with the charset |
 | Compressed data          | Not looked into (apart from the ZIP-based formats, i.e. the content types of OOXML) | Looked into, with `--uncompress`                                               |
 | Naming of the mime types | IANA-registered first, never the legacy aliases (i.e. `x-` ones)           | Mixed (IANA-registered, `x-` and legacy ones)                                  |
 
@@ -108,8 +108,12 @@ Mime types told for the same formats, where they differ:
 | Java class                                | `application/x-java`                | `application/x-java-applet`     |
 | Python script                             | `text/x-python`                     | `text/x-script.python`          |
 | Tcl script                                | `text/tcl`                          | `text/x-tcl`                    |
+| SoundFont                                 | `audio/soundfont`                   | `audio/x-sfbk`                  |
+| Windows help (HLP)                        | `application/winhlp`                | `application/x-winhelp`         |
+| ZIM                                       | `application/x-openzim`             | `application/x-zim`             |
+| USD (ASCII)                               | `model/vnd.usda`                    | `text/plain`                    |
 
-Some formats are described by libmagic without a mime type, and so told as `application/octet-stream` (i.e. CAF, TTA, WavPack, Squashfs, PAR2, Sun raster and Cineon images, VMDK, VHDX and VDI disk images, Avro, ORC and GGUF files, Lua and Erlang BEAM bytecode), or not recognized at all (i.e. H.264, H.265 and VC-1 elementary streams, TFLite and safetensors models), while `mime_magic` tells all of them.
+Some formats are described by libmagic without a mime type, and so told as `application/octet-stream` (i.e. EMF, ILBM, AppleDouble, SID, bzip3, CHD, CAF, TTA, WavPack, Squashfs, PAR2, Sun raster and Cineon images, VMDK, VHDX and VDI disk images, Avro, ORC and GGUF files, Lua and Erlang BEAM bytecode), or not recognized at all (i.e. H.264, H.265 and VC-1 elementary streams, TFLite and safetensors models), while `mime_magic` tells all of them.
 
 ## Development
 

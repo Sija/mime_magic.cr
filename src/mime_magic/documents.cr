@@ -67,13 +67,21 @@ module MimeMagic
     "application/pdf" if index_of(data[0, Math.min(data.size, 1024)], "%PDF-".to_slice)
   end
 
-  # Returns the mime type of the DER-encoded PKCS #7 signatures (signed data)
-  # and PKCS #12 archives, the outer SEQUENCE of the latter (with the long
-  # form of the length) followed by the version (3) and the SEQUENCE of the
-  # PKCS #7 content, see RFC 7292.
+  # Leading bytes of the X.509 certificate contents (DER): the version (3, by
+  # far the most common), followed by the tag of the serial number.
+  private X509_VERSION = Bytes[0xA0, 0x03, 0x02, 0x01, 0x02, 0x02]
+
+  # Returns the mime type of the DER-encoded PKCS #7 signatures (signed data),
+  # X.509 certificates, told by their version (see `X509_VERSION`), leading
+  # the nested SEQUENCE, and PKCS #12 archives, the outer SEQUENCE of the
+  # latter (with the long form of the length) followed by the version (3) and
+  # the SEQUENCE of the PKCS #7 content, see RFC 7292.
   private def pkcs_type(data : Bytes) : String?
     return unless offset = der_sequence_content(data, 0)
     return "application/pkcs7-signature" if match?(data, PKCS7_OID, offset) && data[offset + PKCS7_OID.size]? == 2
+    if (contents = der_sequence_content(data, offset)) && match?(data, X509_VERSION, contents)
+      return "application/pkix-cert"
+    end
     return unless match?(data, "\x02\x01\x03".to_slice, offset)
     return unless offset = der_sequence_content(data, offset + 3)
 
