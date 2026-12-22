@@ -60,9 +60,23 @@ module MimeMagic
     {Bytes[0x59, 0xA6, 0x6A, 0x95], "image/x-sun-raster"},
     # WMF, with the Aldus placeable header
     {Bytes[0xD7, 0xCD, 0xC6, 0x9A], "image/wmf"},
+    # ...and without it, by its type (in memory), the size of its header (9
+    # words) and the version (3.0 and 1.0), the EMF ones being told by their
+    # offset magic number
+    {Bytes[0x01, 0x00, 0x09, 0x00, 0x00, 0x03], "image/wmf"},
+    {Bytes[0x01, 0x00, 0x09, 0x00, 0x00, 0x01], "image/wmf"},
     # FITS, with the mandatory `SIMPLE = T` leading keyword record
     {"SIMPLE  =                    T".to_slice, "image/fits"},
     {"/* XPM */".to_slice, "image/x-xpixmap"},
+    # X11 cursors, followed by the size of their header (16)
+    {"Xcur\x10\0\0\0".to_slice, "image/x-xcursor"},
+    # Xfig drawings, along with their version, unlike the text (i.e. `#FIG 1`)
+    {"#FIG 3.2".to_slice, "image/x-xfig"},
+    {"#FIG 3.1".to_slice, "image/x-xfig"},
+    {"#FIG 3.0".to_slice, "image/x-xfig"},
+    {"#FIG 2.1".to_slice, "image/x-xfig"},
+    # ASTC compressed textures
+    {Bytes[0x13, 0xAB, 0xA1, 0x5C], "image/astc"},
     # AutoCAD DXF (the ASCII one), by its leading `SECTION` group
     {"  0\nSECTION\n".to_slice, "image/vnd.dxf"},
     {"  0\r\nSECTION\r\n".to_slice, "image/vnd.dxf"},
@@ -134,12 +148,20 @@ module MimeMagic
     # and Protracker ones being told by their offset magic numbers)
     {"Extended Module: ".to_slice, "audio/x-xm"},
     {"IMPM".to_slice, "audio/x-it"},
+    # Commodore 64 music (SID), of either variant
+    {"PSID\0".to_slice, "audio/prs.sid"},
+    {"RSID\0".to_slice, "audio/prs.sid"},
 
     # -- Archives and compressed data
     {Bytes[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], "application/x-7z-compressed"},
     # The deflate method (8) being the only one defined
     {Bytes[0x1F, 0x8B, 0x08], "application/gzip"},
     {"BZh".to_slice, "application/x-bzip2"},
+    {"BZ3v1".to_slice, "application/vnd.bzip3"},
+    # Snappy, in its framing format, by the leading stream identifier
+    {"\xFF\x06\0\0sNaPpY".to_slice, "application/x-snappy-framed"},
+    # MS-DOS `COMPRESS.EXE` (i.e. `SETUP.EX_`)
+    {"SZDD\x88\xF0\x27\x33".to_slice, "application/x-ms-compress-szdd"},
     {Bytes[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00], "application/x-xz"},
     {"LZIP".to_slice, "application/x-lzip"},
     {"\x89LZO\0\r\n\x1A\n".to_slice, "application/x-lzop"},
@@ -153,9 +175,14 @@ module MimeMagic
     # Debian packages, being `ar` archives with the `debian-binary` member
     {"!<arch>\ndebian-binary".to_slice, "application/vnd.debian.binary-package"},
     {"!<arch>\n".to_slice, "application/x-archive"},
+    # ...and the thin ones, referring to their members
+    {"!<thin>\n".to_slice, "application/x-archive"},
     # RPM packages, and the delta ones
     {Bytes[0xED, 0xAB, 0xEE, 0xDB], "application/x-rpm"},
     {"drpm".to_slice, "application/x-rpm"},
+    # Flatpak bundles, and binary patches (bsdiff)
+    {"flatpak\0\x01\0\x89\xE5".to_slice, "application/vnd.flatpak"},
+    {"BSDIFF40".to_slice, "application/x-bsdiff"},
     {"MSCF\0\0\0\0".to_slice, "application/vnd.ms-cab-compressed"},
     {"ISc(".to_slice, "application/x-installshield"},
     # cpio, in the portable ASCII formats (the binary ones being checked
@@ -165,6 +192,13 @@ module MimeMagic
     {"070702".to_slice, "application/x-cpio"},
     {"Cr24".to_slice, "application/x-chrome-extension"},
     {"PAR2\0PKT".to_slice, "application/x-par2"},
+    # AppleSingle and AppleDouble (i.e. the `._` files of macOS), of the
+    # version 2, sharing the mime type
+    {Bytes[0x00, 0x05, 0x16, 0x00, 0x00, 0x02, 0x00, 0x00], "application/applefile"},
+    {Bytes[0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00], "application/applefile"},
+    {"(This file must be converted with BinHex".to_slice, "application/mac-binhex40"},
+    # ZIM archives (i.e. of the offline Wikipedia)
+    {"ZIM\x04".to_slice, "application/x-openzim"},
     {"WARC/1.0".to_slice, "application/warc"},
     {"WARC/1.1".to_slice, "application/warc"},
     # Disk images of the virtual machines: QEMU (QCOW), VMware (VMDK, the
@@ -185,6 +219,8 @@ module MimeMagic
     # Virtual hard disks (VHD), by the cookie of their footer (copied to the
     # start of the dynamic ones)
     {"conectix".to_slice, "application/x-vhd-disk"},
+    # Compressed hunks of data (CHD), being disk images of MAME
+    {"MComprHD".to_slice, "application/x-mame-chd"},
     {"\x93NUMPY".to_slice, "application/x-numpy-data"},
     {"StuffIt (c)1997".to_slice, "application/x-stuffit"},
 
@@ -201,12 +237,31 @@ module MimeMagic
     # TNEF (i.e. `winmail.dat`), by its signature (`0x223E9F78`)
     {"\x78\x9F\x3E\x22".to_slice, "application/vnd.ms-tnef"},
     {"ITOLITLS".to_slice, "application/x-ms-reader"},
+    # TeX DVI, by its preamble: the version (2), and the numerator of its
+    # unit of measurement (25400000), being fixed
+    {Bytes[0xF7, 0x02, 0x01, 0x83, 0x92, 0xC0], "application/x-dvi"},
+    {"\\input texinfo".to_slice, "text/x-texinfo"},
+    # Manual pages, by their leading comment (the latter one listing the
+    # preprocessors)
+    {".\\\"".to_slice, "text/troff"},
+    {"'\\\"".to_slice, "text/troff"},
+    # ...or by their title (or date) macro, and the ones referring to others
+    {".TH ".to_slice, "text/troff"},
+    {".Dd ".to_slice, "text/troff"},
+    {".so man".to_slice, "text/troff"},
+    # Printer descriptions (PPD)
+    {"*PPD-Adobe:".to_slice, "application/vnd.cups-ppd"},
+    {"%YAML 1.".to_slice, "application/yaml"},
+    # Chess games (PGN), by their leading tag
+    {"[Event \"".to_slice, "application/vnd.chess-pgn"},
     # Adobe InDesign documents (and libraries), by the GUID of their master page
     {Bytes[0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5, 0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D], "application/x-indesign"},
     {"ITSF\x03\0\0\0\x60\0\0\0".to_slice, "application/vnd.ms-htmlhelp"},
     # OS/2 help, as INF and HLP
     {"HSP\x01\x9B\0".to_slice, "application/x-os2-inf"},
     {"HSP\x10\x9B\0".to_slice, "application/x-os2-hlp"},
+    # Windows help (HLP)
+    {"?_\x03\0".to_slice, "application/winhlp"},
     {Bytes[0xE4, 0x52, 0x5C, 0x7B, 0x8C, 0xD8, 0xA7, 0x4D, 0xAE, 0xB1, 0x53, 0x78, 0xD0, 0x29, 0x96, 0xD3], "application/onenote"},
     # PEM (and the like) armored data: certificates (chains of them, RFC 8555),
     # PKCS #7 signatures, OpenPGP keys, signatures and messages, and the other
@@ -215,12 +270,28 @@ module MimeMagic
     {"-----BEGIN CERTIFICATE".to_slice, "application/x-pem-file"},
     {"-----BEGIN RSA PRIVATE".to_slice, "text/x-ssl-private-key"},
     {"-----BEGIN RSA PUBLIC KEY-----".to_slice, "text/x-ssl-public-key"},
+    {"-----BEGIN OPENSSH PRIVATE KEY-----".to_slice, "text/x-ssh-private-key"},
     {"-----BEGIN PKCS7".to_slice, "application/pkcs7-signature"},
     {"-----BEGIN PGP PUBLIC KEY BLOCK".to_slice, "application/pgp-keys"},
     {"-----BEGIN PGP PRIVATE KEY BLOCK".to_slice, "application/pgp-keys"},
     {"-----BEGIN PGP SIGNATURE".to_slice, "application/pgp-signature"},
     {"-----BEGIN PGP MESSAGE".to_slice, "application/pgp-encrypted"},
     {"-----BEGIN ".to_slice, "application/x-pem-file"},
+    # OpenSSH public keys, by their type followed by the (Base64-encoded) key,
+    # led by the length of its type, and PuTTY private ones
+    {"ssh-rsa AAAA".to_slice, "text/x-ssh-public-key"},
+    {"ssh-dss AAAA".to_slice, "text/x-ssh-public-key"},
+    {"ssh-ed25519 AAAA".to_slice, "text/x-ssh-public-key"},
+    {"ecdsa-sha2-nistp256 AAAA".to_slice, "text/x-ssh-public-key"},
+    {"ecdsa-sha2-nistp384 AAAA".to_slice, "text/x-ssh-public-key"},
+    {"ecdsa-sha2-nistp521 AAAA".to_slice, "text/x-ssh-public-key"},
+    # ...the ones of the hardware security keys
+    {"sk-ssh-ed25519@openssh.com AAAA".to_slice, "text/x-ssh-public-key"},
+    {"sk-ecdsa-sha2-nistp256@openssh.com AAAA".to_slice, "text/x-ssh-public-key"},
+    {"PuTTY-User-Key-File-".to_slice, "application/x-putty-private-key"},
+    # KeePass password databases, of the versions 1 (KDB) and 2 (KDBX)
+    {Bytes[0x03, 0xD9, 0xA2, 0x9A, 0x65, 0xFB, 0x4B, 0xB5], "application/x-keepass"},
+    {Bytes[0x03, 0xD9, 0xA2, 0x9A, 0x67, 0xFB, 0x4B, 0xB5], "application/x-keepass2"},
     # GEDCOM encoded as UTF-16, in either byte order (with or without the byte
     # order mark), the UTF-8 one being told by its leading line
     {"\xFE\xFF\x000\0 \0H\0E\0A\0D".to_slice, "text/vnd.familysearch.gedcom"},
@@ -249,6 +320,19 @@ module MimeMagic
     {"\x89HDF\r\n\x1A\n".to_slice, "application/x-hdf5"},
     {"CDF\x01".to_slice, "application/x-netcdf"},
     {"CDF\x02".to_slice, "application/x-netcdf"},
+    # ...and the 64-bit data one
+    {"CDF\x05".to_slice, "application/x-netcdf"},
+    # HDF4
+    {Bytes[0x0E, 0x03, 0x13, 0x01], "application/x-hdf"},
+    # MATLAB data, of the version 5 onward (the 7.3 ones, being HDF5, too)
+    {"MATLAB 5.0 MAT-file".to_slice, "application/x-matlab-data"},
+    {"MATLAB 7.3 MAT-file".to_slice, "application/x-matlab-data"},
+    # Geospatial data: PMTiles (of the version 3) and FlatGeobuf
+    {"PMTiles\x03".to_slice, "application/vnd.pmtiles"},
+    {"fgb\x03fgb".to_slice, "application/vnd.fgb"},
+    # Robotics logs (MCAP), and systemd journals
+    {"\x89MCAP0\r\n".to_slice, "application/vnd.mcap"},
+    {"LPKSHHRH".to_slice, "application/x-linux-journal"},
     {"BLENDER".to_slice, "application/x-blender"},
     {"PAR1".to_slice, "application/vnd.apache.parquet"},
     {"ARROW1\0\0".to_slice, "application/vnd.apache.arrow.file"},
@@ -262,6 +346,12 @@ module MimeMagic
     # CBOR, by its self-described tag
     {Bytes[0xD9, 0xD9, 0xF7], "application/cbor"},
     {"d8:announce".to_slice, "application/x-bittorrent"},
+    # ...the trackerless ones, or of many trackers only, by their other leading
+    # keys (being sorted)
+    {"d13:announce-list".to_slice, "application/x-bittorrent"},
+    {"d10:created by".to_slice, "application/x-bittorrent"},
+    {"d13:creation date".to_slice, "application/x-bittorrent"},
+    {"d4:infod".to_slice, "application/x-bittorrent"},
     # pcap, in either byte order, with the micro- and nanosecond timestamps
     {Bytes[0xA1, 0xB2, 0xC3, 0xD4], "application/vnd.tcpdump.pcap"},
     {Bytes[0xD4, 0xC3, 0xB2, 0xA1], "application/vnd.tcpdump.pcap"},
@@ -278,6 +368,11 @@ module MimeMagic
     # glTF binary, versions 1 and 2
     {"glTF\x02\0\0\0".to_slice, "model/gltf-binary"},
     {"glTF\x01\0\0\0".to_slice, "model/gltf-binary"},
+    # STEP (of the CAD software), VRML, USD (the ASCII one) and E57 models
+    {"ISO-10303-21;".to_slice, "model/step"},
+    {"#VRML V".to_slice, "model/vrml"},
+    {"#usda 1.".to_slice, "model/vnd.usda"},
+    {"ASTM-E57".to_slice, "model/e57"},
 
     # -- Executables and the like
     {Bytes[0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00], "application/wasm"},
@@ -293,6 +388,13 @@ module MimeMagic
     # NES ROMs (iNES), and the ones of the Wii U Virtual Console
     {"NES\x1A".to_slice, "application/x-nes-rom"},
     {"NES\0".to_slice, "application/x-nes-rom"},
+    # Nintendo 64 ROMs, in either of their byte orders (the Game Boy and Sega
+    # ones being told past their leading bytes)
+    {Bytes[0x80, 0x37, 0x12, 0x40], "application/x-n64-rom"},
+    {Bytes[0x37, 0x80, 0x40, 0x12], "application/x-n64-rom"},
+    {Bytes[0x40, 0x12, 0x37, 0x80], "application/x-n64-rom"},
+    # Debugging symbols of the MSVC toolchain (PDB)
+    {"Microsoft C/C++ MSF 7.00\r\n\x1A".to_slice, "application/x-ms-pdb"},
     # Lua bytecode (the Erlang BEAM one being told by `chunk_type`)
     {"\x1BLua".to_slice, "application/x-lua-bytecode"},
     # Java serialized objects, keystores (JKS, of the versions 1 and 2, and
@@ -322,6 +424,28 @@ module MimeMagic
   # only the ones sharing it with the data are checked.
   private MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS.group_by { |(magic, _)| magic[0] }
 
+  # Mime types of the text formats among the `MAGIC_NUMBERS`, the ones which
+  # might follow the UTF-8 byte order mark.
+  private TEXT_MAGIC_TYPES = MAGIC_NUMBERS.map(&.last).select(&.starts_with?("text/")).to_set.concat({
+    "image/vnd.dxf", "image/x-xfig", "image/x-xpixmap",
+    "application/mac-binhex40",
+    "application/pem-certificate-chain", "application/x-pem-file",
+    "application/pkcs7-signature", "application/pgp-encrypted",
+    "application/pgp-keys", "application/pgp-signature",
+    "application/postscript", "application/rtf", "application/vnd.chess-pgn",
+    "application/vnd.cups-ppd", "application/x-font-bdf",
+    "application/x-font-type1",
+    "application/x-putty-private-key", "application/yaml",
+    "model/step", "model/vnd.usda", "model/vrml",
+  })
+
+  # The ones of the `MAGIC_NUMBERS_BY_FIRST_BYTE` of the text formats (see
+  # `TEXT_MAGIC_TYPES`), except for the ones of their binary variants, or
+  # encoded as UTF-16.
+  private TEXT_MAGIC_NUMBERS_BY_FIRST_BYTE = MAGIC_NUMBERS
+    .select { |(magic, type)| type.in?(TEXT_MAGIC_TYPES) && magic.all?(&.in?(1_u8..0x7F_u8)) }
+    .group_by { |(magic, _)| magic[0] }
+
   # Magic numbers found at a fixed offset (past some other data), along with
   # their mime types.
   private OFFSET_MAGIC_NUMBERS = [
@@ -339,6 +463,12 @@ module MimeMagic
     {4, "\xEF\xCD\xAB\x89\x20\x06\0\0".to_slice, "application/x-ms-ese"},
     # TFLite models, by the file identifier of their FlatBuffer
     {4, "TFL3".to_slice, "application/x-tflite"},
+    # EMF, by its signature, followed by the version (`0x10000`)
+    {40, " EMF\0\0\x01\0".to_slice, "image/emf"},
+    # Game Boy Advance and Nintendo DS ROMs, by the leading bytes of the
+    # (compressed) logo of Nintendo
+    {4, "\x24\xFF\xAE\x51\x69\x9A\xA2\x21".to_slice, "application/x-gba-rom"},
+    {192, "\x24\xFF\xAE\x51\x69\x9A\xA2\x21".to_slice, "application/vnd.nintendo.nitro.rom"},
     # Scream Tracker 3 modules, and Protracker (and alike) ones, by their
     # 4 and 6 to 8 channels markers, following the 31 samples and the order
     {44, "SCRM".to_slice, "audio/x-s3m"},
@@ -356,10 +486,17 @@ module MimeMagic
   ]
 
   # Returns the mime type of the formats told by their (fixed) magic
-  # numbers, see `MAGIC_NUMBERS`.
+  # numbers, see `MAGIC_NUMBERS`. Only the ones of the text formats might
+  # follow the UTF-8 byte order mark (as saved by some of the Windows software).
   private def magic_number_type(data : Bytes) : String?
+    magic_numbers = MAGIC_NUMBERS_BY_FIRST_BYTE
+    if match?(data, UTF8_BOM)
+      magic_numbers = TEXT_MAGIC_NUMBERS_BY_FIRST_BYTE
+      data += UTF8_BOM.size
+    end
+
     return unless first_byte = data[0]?
-    return unless candidates = MAGIC_NUMBERS_BY_FIRST_BYTE[first_byte]?
+    return unless candidates = magic_numbers[first_byte]?
 
     candidates.find_value do |(magic, type)|
       type if match?(data, magic)

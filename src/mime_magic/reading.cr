@@ -35,20 +35,33 @@ module MimeMagic
     data + offset
   end
 
-  # The number of the bytes `each_line` looks for the line terminator within,
+  # Returns the *data* stripped of the trailing whitespace, if any.
+  private def strip_trailing_whitespace(data : Bytes) : Bytes
+    data[0, (data.rindex { |byte| !byte.unsafe_chr.ascii_whitespace? } || -1) + 1]
+  end
+
+  # The number of the bytes `line_size` looks for the line terminator within,
   # the text formats told by their leading lines having them short, so that
   # the (binary) data lacking them isn't searched for it as a whole.
   private MAX_LINE_BYTESIZE = 4096
 
-  # Yields the lines of the *data* (without their `\n` or `\r\n` terminators),
+  # Returns the size of the leading line of the *data* (without its
+  # *terminator*), or `nil` if it's not terminated within the *data* (and within
+  # `MAX_LINE_BYTESIZE`).
+  private def line_size(data : Bytes, terminator : Char = '\n') : Int32?
+    data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index(terminator.ord.to_u8)
+  end
+
+  # Yields the lines of the *data* (without their `\n` or `\r\n` terminators, or
+  # the given *terminator*),
   # along with their indexes, up to the last one terminated within the *data*
   # (and within `MAX_LINE_BYTESIZE`).
-  private def each_line(data : Bytes, & : Bytes, Int32 ->) : Nil
+  private def each_line(data : Bytes, terminator : Char = '\n', & : Bytes, Int32 ->) : Nil
     index = 0
-    while terminator = data[0, Math.min(data.size, MAX_LINE_BYTESIZE)].index('\n'.ord.to_u8)
-      line = data[0, terminator]
+    while size = line_size(data, terminator)
+      line = data[0, size]
       yield (line[-1]? == '\r'.ord ? line[0, line.size - 1] : line), index
-      data += terminator + 1
+      data += size + 1
       index += 1
     end
   end

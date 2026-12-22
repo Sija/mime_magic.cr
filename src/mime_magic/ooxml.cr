@@ -49,20 +49,11 @@ module MimeMagic
     {"application/vnd.ms-package.3dmanufacturing-3dmodel+xml".to_slice, "model/3mf"},
   ]
 
-  # The size of the (uncompressed) `[Content_Types].xml` looked into, at most.
-  private MAX_OOXML_CONTENT_TYPES_SIZE = 64 * 1024
-
   # Returns the mime type of the Office Open XML documents, told by the
   # content type of their main part, listed by the given `[Content_Types].xml`
   # *entry* (as far as it's found), see `OOXML_CONTENT_TYPES`.
   private def ooxml_main_type(entry : ZipEntry) : String?
-    xml =
-      case entry.method
-      when 0 then entry.data[0, Math.min(entry.data.size, MAX_OOXML_CONTENT_TYPES_SIZE)]
-      when 8 then inflate(entry.data, MAX_OOXML_CONTENT_TYPES_SIZE)
-      else
-        return
-      end
+    return unless xml = zip_entry_text(entry)
 
     offset = 0
     while offset = index_of(xml, "ContentType".to_slice, offset)

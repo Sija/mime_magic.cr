@@ -57,6 +57,16 @@ module MimeMagic
     "image/flif" if (format >> 4).in?(3..6) && (format & 0x0F).in?(1, 3, 4) && data[5]?.try(&.in?('0'.ord..'2'.ord))
   end
 
+  # Returns the mime type of farbfeld, told by its magic number, followed by
+  # the width and the height (4 bytes each, below 2^24, that is led by 0),
+  # unlike the text.
+  private def farbfeld_type(data : Bytes) : String?
+    return unless match?(data, "farbfeld".to_slice)
+    return unless (width = uint32_be(data, 8)) && (height = uint32_be(data, 12))
+
+    "image/x-farbfeld" if width.in?(1..0xFFFFFF) && height.in?(1..0xFFFFFF)
+  end
+
   # Returns the mime type of the SGI images, told by their magic number
   # (`0x01DA`), storage (0 for verbatim, 1 for RLE), the bytes per channel
   # (1 or 2), the number of the dimensions (1 to 3), and the size of the

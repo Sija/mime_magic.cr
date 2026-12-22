@@ -26,10 +26,6 @@ module MimeMagic
     "META-INF/mozilla.rsa".to_slice => "application/x-xpinstall",
   }
 
-  # Names of the leading entry of the Java archives (the manifest, or its
-  # directory), as written by the Java tools.
-  private JAR_LEADING_ENTRIES = {"META-INF/".to_slice, "META-INF/MANIFEST.MF".to_slice}
-
   # Returns the mime type of ZIP and the ZIP-based formats (i.e. OpenDocument,
   # Office Open XML, EPUB, JAR or APK), told by the entries found within the
   # *data*.
@@ -48,8 +44,10 @@ module MimeMagic
     # The executable JARs, by the `0xCAFE` extra field of their leading entry,
     # told as such unless a later entry tells otherwise (i.e. of APK)
     executable_jar = false
-    # Looked into once, so that no more than one entry is uncompressed
-    content_types_found = false
+    # Each looked into once, so that no more than two entries are uncompressed
+    content_types_found = pass_found = false
+    # Told as such unless led by the entries of the documents or the Java archives
+    ios_app = false
 
     each_zip_entry(data) do |entry|
       name = entry.name
@@ -60,26 +58,94 @@ module MimeMagic
         return type if type
       end
       office_type ||= ooxml_type(name)
-      if type = ZIP_ENTRY_TYPES[name]? || zip_entry_content_type(entry, content_types_found)
+      if type = ZIP_ENTRY_TYPES[name]? || zip_entry_content_type(entry, content_types_found, pass_found)
         return type
       end
+      ios_app ||= ios_app_entry?(name)
       content_types_found ||= name == OOXML_CONTENT_TYPES_ENTRY
+      pass_found ||= name == PASS_ENTRY
     end
     return unless first_name
 
     if office_type && (ooxml_leading_entry?(first_name) || ooxml_type(first_name))
       return office_type
     end
-    "application/java-archive" if executable_jar || first_name.in?(JAR_LEADING_ENTRIES)
+    java_or_ios_type(first_name, executable_jar, ios_app)
+  end
+
+  # Returns the mime type of the Java archives, told by the name of their
+  # leading entry (or being *executable_jar*), or of the iOS apps. The manifest
+  # leads the former only, unlike its directory, leading some of the latter too.
+  private def java_or_ios_type(first_name : Bytes, executable_jar : Bool, ios_app : Bool) : String?
+    return "application/java-archive" if executable_jar || first_name == "META-INF/MANIFEST.MF".to_slice
+    return "application/x-ios-app" if ios_app
+
+    "application/java-archive" if first_name == "META-INF/".to_slice
+  end
+
+  # Whether the given *name* of the ZIP entry is the one of the iOS apps (IPA),
+  # lying in the app bundle directly within their payload (i.e.
+  # `Payload/Example.app/`).
+  private def ios_app_entry?(name : Bytes) : Bool
+    return false unless match?(name, "Payload/".to_slice)
+
+    name += "Payload/".bytesize
+    size = name.index('/'.ord.to_u8)
+    !!size && size > ".app".bytesize && match?(name, ".app".to_slice, size - ".app".bytesize)
   end
 
   # Returns the mime type told by the content of the given *entry* of the
-  # ZIP-based formats: the content types of the Office Open XML ones (unless
-  # already found), or the document of the iWork ones.
-  private def zip_entry_content_type(entry : ZipEntry, content_types_found : Bool) : String?
+  # ZIP-based formats: the content types of the Office Open XML ones, or the
+  # definition of the Apple Wallet passes (each unless already found), or the
+  # document of the iWork ones.
+  private def zip_entry_content_type(entry : ZipEntry, content_types_found : Bool, pass_found : Bool) : String?
     case entry.name
     when OOXML_CONTENT_TYPES_ENTRY     then ooxml_main_type(entry) unless content_types_found
+    when PASS_ENTRY                    then pass_type(entry) unless pass_found
     when "Index/Document.iwa".to_slice then iwork_type(entry)
+    end
+  end
+
+  # Name of the ZIP entry defining the Apple Wallet pass.
+  private PASS_ENTRY = "pass.json".to_slice
+
+  # Key of the identifier of the Apple Wallet pass type.
+  private PASS_TYPE_KEY = %("passTypeIdentifier").to_slice
+
+  # Returns the mime type of the Apple Wallet passes, told by the identifier
+  # of the pass type (i.e. `"passTypeIdentifier": "pass.com.example"`, always
+  # led by `pass.`), required within their `pass.json` *entry* (as far as
+  # it's found). The other entries required (`manifest.json` and `signature`)
+  # aren't looked for, as they often lie past the leading bytes, following
+  # the images.
+  private def pass_type(entry : ZipEntry) : String?
+    return unless json = zip_entry_text(entry)
+
+    offset = 0
+    while offset = index_of(json, PASS_TYPE_KEY, offset)
+      offset += PASS_TYPE_KEY.size
+      value = strip_leading_whitespace(json + offset)
+      next unless value[0]? == ':'.ord
+
+      return "application/vnd.apple.pkpass" if match?(strip_leading_whitespace(value + 1), %("pass.).to_slice)
+    end
+  end
+
+  # The size of the (uncompressed) content of the ZIP entries looked into, at
+  # most.
+  private MAX_ZIP_ENTRY_TEXT_SIZE = 64 * 1024
+
+  # Returns the leading (up to `MAX_ZIP_ENTRY_TEXT_SIZE`) bytes of the content
+  # of the *entry*, as far as it's found, or `nil` if it's neither stored nor
+  # deflated. The stored ones end at the next local file header at the latest,
+  # as the streamed ones are followed by the rest of the archive.
+  private def zip_entry_text(entry : ZipEntry) : Bytes?
+    case entry.method
+    when 0
+      text = entry.data[0, Math.min(entry.data.size, MAX_ZIP_ENTRY_TEXT_SIZE)]
+      text[0, index_of(text, ZIP_LOCAL_FILE_HEADER) || text.size]
+    when 8
+      inflate(entry.data, MAX_ZIP_ENTRY_TEXT_SIZE)
     end
   end
 

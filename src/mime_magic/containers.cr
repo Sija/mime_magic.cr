@@ -16,6 +16,9 @@ module MimeMagic
     "CDXA".to_slice => "video/mpeg",
     # Animated cursors of Windows
     "ACON".to_slice => "application/x-navi-animation",
+    # Sound banks: SoundFont and Downloadable Sounds (DLS)
+    "sfbk".to_slice => "audio/soundfont",
+    "DLS ".to_slice => "audio/dls",
   }
 
   # Mime types of the IFF formats (i.e. `FORM....AIFF`), by the form type
@@ -24,6 +27,9 @@ module MimeMagic
     "AIFF".to_slice => "audio/x-aiff",
     # Compressed AIFF, sharing the mime type
     "AIFC".to_slice => "audio/x-aiff",
+    # Interleaved bitmaps of Amiga, and the planar ones of Deluxe Paint
+    "ILBM".to_slice => "image/x-ilbm",
+    "PBM ".to_slice => "image/x-ilbm",
   }
 
   # Leading bytes of PNG (and APNG).

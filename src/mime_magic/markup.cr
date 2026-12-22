@@ -1,7 +1,7 @@
 module MimeMagic
   # Mime types of the XML formats, by the (local) name of their root element,
-  # along with the namespace it needs to declare, if any (for the generic
-  # names).
+  # along with the namespace it needs to be of, if any (for the generic names),
+  # see also `XML_VERSIONED_NAMESPACES`.
   private XML_ROOT_TYPES = {
     "svg"                    => {"image/svg+xml", nil},
     "rss"                    => {"application/rss+xml", nil},
@@ -24,6 +24,39 @@ module MimeMagic
     "stylesheet"             => {"application/xslt+xml", "http://www.w3.org/1999/XSL/Transform"},
     "transform"              => {"application/xslt+xml", "http://www.w3.org/1999/XSL/Transform"},
     "math"                   => {"application/mathml+xml", "http://www.w3.org/1998/Math/MathML"},
+    "RDF"                    => {"application/rdf+xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"},
+    "opml"                   => {"text/x-opml", nil},
+    "score-partwise"         => {"application/vnd.recordare.musicxml+xml", nil},
+    "score-timewise"         => {"application/vnd.recordare.musicxml+xml", nil},
+    "osm"                    => {"application/vnd.openstreetmap.data+xml", nil},
+    "FictionBook"            => {"application/x-fictionbook+xml", nil},
+    # SOAP 1.2, the 1.1 one having no mime type of its own
+    "Envelope"   => {"application/soap+xml", "http://www.w3.org/2003/05/soap-envelope"},
+    "package"    => {"application/oebps-package+xml", "http://www.idpf.org/2007/opf"},
+    "TEI"        => {"application/tei+xml", "http://www.tei-c.org/ns/1.0"},
+    "sbml"       => {"application/sbml+xml", nil},
+    "speak"      => {"application/ssml+xml", "http://www.w3.org/2001/10/synthesis"},
+    "vxml"       => {"application/voicexml+xml", nil},
+    "ink"        => {"application/inkml+xml", "http://www.w3.org/2003/InkML"},
+    "metalink"   => {"application/metalink4+xml", "urn:ietf:params:xml:ns:metalink"},
+    "mets"       => {"application/mets+xml", "http://www.loc.gov/METS/"},
+    "mods"       => {"application/mods+xml", "http://www.loc.gov/mods/v3"},
+    "collection" => {"application/marcxml+xml", "http://www.loc.gov/MARC21/slim"},
+    "record"     => {"application/marcxml+xml", "http://www.loc.gov/MARC21/slim"},
+    "sparql"     => {"application/sparql-results+xml", "http://www.w3.org/2005/sparql-results#"},
+    "jnlp"       => {"application/x-java-jnlp-file", nil},
+    "nzb"        => {"application/x-nzb", nil},
+    # Translations of Qt
+    "TS" => {"text/vnd.trolltech.linguist", nil},
+  }
+
+  # The ones of the namespaces of the `XML_ROOT_TYPES` followed by the version
+  # of the format, hence matched by their leading part, unlike the others.
+  private XML_VERSIONED_NAMESPACES = {
+    "http://schemas.microsoft.com/3dmanufacturing/core/",
+    "http://cyclonedx.org/schema/bom/",
+    "urn:mpeg:dash:schema:mpd:",
+    "http://www.loc.gov/METS/",
   }
 
   # Names of the (leading) HTML elements, lowercased.
@@ -33,7 +66,7 @@ module MimeMagic
   }
 
   # Namespace of XHTML.
-  private XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml".to_slice
+  private XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
 
   # Returns the mime type of the markup formats: XML (i.e. SVG, RSS or KML),
   # told by its root element, HTML (and XHTML), told by its doctype or the
@@ -128,23 +161,70 @@ module MimeMagic
   # if needed), HTML (or XHTML, with its namespace), or the generic XML,
   # if *xml* is declared.
   private def root_element_type(tag : Bytes, xml : Bool) : String?
-    return unless name = element_name(tag + 1)
+    # Cut short, or not an ASCII one
+    return ("application/xml" if xml) unless name = element_name(tag + 1)
 
-    start_tag = tag[0, (tag.index('>'.ord.to_u8) || tag.size - 1) + 1]
+    attributes = tag + 1 + name.bytesize
     # i.e. the prefixed `<svg:svg>`
-    local_name = (colon = name.index(':')) && name[colon + 1..].presence || name
+    prefix, _, local_name = name.rpartition(':')
 
-    if (entry = XML_ROOT_TYPES[local_name]?) && (!(namespace = entry[1]) || index_of(start_tag, namespace.to_slice))
-      return entry[0]
+    if entry = XML_ROOT_TYPES[local_name]?
+      type, namespace = entry
+      return type if namespace.nil? || namespace?(attributes, prefix, namespace)
     end
 
     html_name = local_name.downcase
     if html_name == "html"
-      return index_of(start_tag, XHTML_NAMESPACE) ? "application/xhtml+xml" : "text/html"
+      return namespace?(attributes, prefix, XHTML_NAMESPACE) ? "application/xhtml+xml" : "text/html"
     end
     return "application/xml" if xml
 
     "text/html" if html_name.in?(HTML_ELEMENTS)
+  end
+
+  # Whether the element is of the *namespace* (or one starting with it, for the
+  # `XML_VERSIONED_NAMESPACES`), as declared by its *attributes* for its
+  # *prefix* (`xmlns:prefix`), or as the default one (`xmlns`), if it's empty.
+  private def namespace?(attributes : Bytes, prefix : String, namespace : String) : Bool
+    declaration = prefix.empty? ? "xmlns" : "xmlns:#{prefix}"
+
+    each_attribute(attributes) do |name, value|
+      next unless name == declaration.to_slice
+
+      return value == namespace.to_slice ||
+        (namespace.in?(XML_VERSIONED_NAMESPACES) && match?(value, namespace.to_slice))
+    end
+    false
+  end
+
+  # Yields the names and the values of the attributes (the ones having any) at
+  # the start of the *data*, up to the end of the tag, or the value cut short.
+  private def each_attribute(data : Bytes, & : Bytes, Bytes ->) : Nil
+    loop do
+      data = strip_leading_whitespace(data)
+      size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte.in?('='.ord, '>'.ord, '/'.ord) }
+      return unless size && size > 0
+
+      name = data[0, size]
+      data = strip_leading_whitespace(data + size)
+      next unless data[0]? == '='.ord
+
+      data = strip_leading_whitespace(data + 1)
+      if (quote = data[0]?) && quote.in?('"'.ord, '\''.ord)
+        data += 1
+        return unless size = data.index(quote)
+
+        yield name, data[0, size]
+        data += size + 1
+      else
+        # Unquoted, as allowed by HTML
+        size = data.index { |byte| byte.unsafe_chr.ascii_whitespace? || byte == '>'.ord }
+        return unless size
+
+        yield name, data[0, size]
+        data += size
+      end
+    end
   end
 
   # The length of the element names `element_name` looks for, at most.
